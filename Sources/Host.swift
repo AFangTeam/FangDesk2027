@@ -208,12 +208,16 @@ extension Mountain {
         }
       }
     #endif
+    nativeState.retainedMountainRequest = false
     plan.wallpaper = choice
     recenter()
     #if !FD_TEST
       applySystemPicture()
     #endif
-    prefs.set(plan.wallpaper.rawValue, forKey: "wallpaperChoice")
+    // Keep the choice for next launch, even if this attempt could not be verified.
+    // Accepted profiles check for a matching receipt and never silently reapply it.
+    prefs.set((nativeState.retainedMountainRequest ? WallpaperChoice.mountain : plan.wallpaper).rawValue,
+      forKey: "wallpaperChoice")
     report()
   }
   func constrainClock() {
@@ -235,7 +239,8 @@ extension Mountain {
     var request = plan
     if let preferred = Looks.current.spec.motif { request.motif = preferred }
     if let lines = Looks.current.spec.skyLines { request.skyLines = lines }
-    guard let scene = desktop.refresh(request, obstacles: others) else { return }
+    guard let scene = desktop.refresh(request, obstacles: others,
+      recoverSun: nativeState.retainedMountainRequest) else { return }
     Ridge.active = scene.clockFrame
     summit.plan = plan
     summit.scene = scene
@@ -375,6 +380,10 @@ extension Mountain {
       "folderShortcuts": 0, "nativeDesktop": nativeState.report, "desktopReady": status == "ready",
       "theme": activeLook, "themeState": styleStatus, "cardReload": cardReload,
       "styledWidgets": Looks.current.spec.widgets.keys.sorted(),
+      "widgetPaletteSource": desktop.widgetPaletteSource,
+      "widgetColorOverrides": Looks.current.spec.widgets.compactMap { key, style in
+        style.paper != nil || style.ink != nil || style.accent != nil ? key : nil
+      }.sorted(),
       "focusCenterX": focus.showing ? Int(focus.scene.sun.frame.midX.rounded()) : -1,
       "visualReady": visual == "ready" && !opening && !stopped && desktop.onTarget && previewPanel == nil
         && styleStatus != "rejected",
@@ -385,6 +394,7 @@ extension Mountain {
       "pid": ProcessInfo.processInfo.processIdentifier,
       "timestamp": Int(Date().timeIntervalSince1970), "status": status,
       "mode": plan.mode.rawValue, "wallpaper": plan.wallpaper.rawValue,
+      "requestedWallpaper": nativeState.retainedMountainRequest ? "mountain" : plan.wallpaper.rawValue,
       "mountainLayer": desktop.covered && !stopped,
       "analysis": scene.ridge ? "mountain" : scene.analyzed ? "local" : "fallback",
       "motif": scene.motif.rawValue, "elementVisible": artwork["visible"] as? Bool ?? false,

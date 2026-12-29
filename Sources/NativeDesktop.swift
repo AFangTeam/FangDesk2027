@@ -47,8 +47,11 @@ extension Mountain {
       let pictureMatches = plan.wallpaper == .keep || desktop.source.map(pictureChange.matches) == true
       let priorReview = hasFolders && (try? folderEngine?.resolved().saved()?.schema) == 3
       if activated || (extending && pictureMatches && (plan.folders == nil || (hasFolders && priorReview))) {
-        nativeState.wallpaper = pictureMatches ? (plan.wallpaper == .keep ? "kept" : "applied") : "changed"
-        if !pictureMatches { plan.wallpaper = .keep }
+        if pictureMatches {
+          nativeState.wallpaper = plan.wallpaper == .keep ? "kept" : "applied"
+        } else {
+          nativeState.retainPicture(&plan, changed: true)
+        }
         if hasFolders {
           do {
             guard let engine = try folderEngine?.resolved(), let log = try engine.saved() else {
@@ -85,6 +88,7 @@ extension Mountain {
         }
         prefs.set(true, forKey: "nativeAccepted8")
         refreshComposition(reset: true)
+        updateMenu()
         return
       }
       if plan.folders != nil && plan.organize == .review {
@@ -176,10 +180,13 @@ extension Mountain {
       try pictureChange.apply(source)
       nativeState.wallpaper = "applied"
     } catch {
-      nativeState.wallpaper = "preserved"
-      plan.wallpaper = .keep
+      nativeState.retainPicture(&plan, changed: false)
       refreshComposition(reset: true)
-      notifyFolders(L10n.text("系统未确认新壁纸"), detail: error.localizedDescription + L10n.text(" 没有用全屏窗口替代壁纸。可以继续整理文件。"))
+      updateMenu()
+      let help = nativeState.retainedMountainRequest
+        ? L10n.text(" 可在菜单栏选「在访达中显示山景原图」。手动设好壁纸后，点「重新匹配壁纸」。")
+        : L10n.text(" 没有用全屏窗口替代壁纸。可以继续整理文件。")
+      notifyFolders(L10n.text("系统未确认新壁纸"), detail: error.localizedDescription + help)
     }
   }
 

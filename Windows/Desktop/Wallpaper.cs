@@ -15,8 +15,10 @@ internal sealed class Picture {
     public string Path,Monitor;
     public int Position=4;
     public bool Static;
+    public string Blocked="unknown";
+    public uint? Background;
     public bool Same(Picture other) => other!=null && Monitor==other.Monitor && Disk.Names.Equals(Path,other.Path)
-        && Position==other.Position && Static==other.Static;
+        && Position==other.Position && Static==other.Static && Background==other.Background;
 }
 internal interface IWallpaper {
     Picture Current();
@@ -28,27 +30,39 @@ internal sealed class WindowsWallpaper:IWallpaper {
     [ComImport,Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDesktopWallpaper {
         void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)]string monitor,[MarshalAs(UnmanagedType.LPWStr)]string path);
-        void GetWallpaper([MarshalAs(UnmanagedType.LPWStr)]string monitor,[MarshalAs(UnmanagedType.LPWStr)]out string path);
+        [PreserveSig]int GetWallpaper([MarshalAs(UnmanagedType.LPWStr)]string monitor,[MarshalAs(UnmanagedType.LPWStr)]out string path);
         void GetMonitorDevicePathAt(uint index,[MarshalAs(UnmanagedType.LPWStr)]out string monitor);
         void GetMonitorDevicePathCount(out uint count);
         [PreserveSig]int GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)]string monitor,out Bounds rect);
-        void SetBackgroundColor();void GetBackgroundColor();void SetPosition();void GetPosition(out int position);
+        void SetBackgroundColor();[PreserveSig]int GetBackgroundColor(out uint color);void SetPosition();void GetPosition(out int position);
         void SetSlideshow();void GetSlideshow();void SetSlideshowOptions();void GetSlideshowOptions();void AdvanceSlideshow();
-        void GetStatus(out uint status);void Enable();
+        [PreserveSig]int GetStatus(out uint status);void Enable();
     }
     IDesktopWallpaper Open()=>(IDesktopWallpaper)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD")));
     public Picture Current() {
         IDesktopWallpaper host=null;
         try {
             host=Open();host.GetMonitorDevicePathCount(out uint count);
-            host.GetPosition(out int mode);host.GetStatus(out uint status);
+            host.GetPosition(out int mode);
             for(uint i=0;i<count;i++) {
                 host.GetMonitorDevicePathAt(i,out string id);
                 if(host.GetMonitorRECT(id,out Bounds b)!=0||b.L!=0||b.T!=0||b.R<=0||b.B<=0)continue;
-                host.GetWallpaper(id,out string file);
-                var kind=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers","BackgroundType",null);
-                bool still=(kind==null||Convert.ToInt32(kind)==0) && (status&6)==0 && (status&1)!=0 && mode!=5 && mode!=1;
-                return new Picture {Monitor=id,Path=file,Position=mode,Static=still && Photos.Valid(file)};
+                if(host.GetWallpaper(id,out string file)!=0)return new Picture();
+                // A failed decode of a nonempty path must not masquerade as a system color.
+                if(string.IsNullOrEmpty(file)) {
+                    if(host.GetBackgroundColor(out uint color)!=0)return new Picture();
+                    return new Picture {Monitor=id,Position=mode,Background=color,Blocked="solid"};
+                }
+                var current=new Picture {Monitor=id,Path=file,Position=mode};
+                // The checks for safe replacement are stricter than read-only sampling.
+                try {
+                    if(host.GetStatus(out uint status)!=0)return current;
+                    var kind=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers","BackgroundType",null);
+                    current.Blocked=WallpaperPolicy.Block(kind==null?(int?)null:Convert.ToInt32(kind),
+                        status,mode,Photos.Valid(file));
+                    current.Static=current.Blocked==null;
+                }catch {current.Static=false;}
+                return current;
             }
         }catch{}finally{if(host!=null)Marshal.ReleaseComObject(host);}
         return new Picture();
@@ -77,18 +91,37 @@ internal sealed class WallChanges {
     }
     bool Own(string path) => !string.IsNullOrWhiteSpace(path) && Disk.Names.Equals(Path.GetDirectoryName(path),Home) &&
         Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),"N",out _) && Photos.Valid(path);
+    internal string Block(Organizer organizer,Picture seen) {
+        if(!seen.Static)return seen.Blocked??"unknown";
+        if(organizer==null)return "recovery";
+        if(string.IsNullOrWhiteSpace(seen.Monitor)||Photos.Decode(seen.Path,160)==null)return "unreadable";
+        var l=organizer.Log;
+        if(l.Replacement==null)return null;
+        try {
+            return Own(l.Replacement) && Own(l.Backup) && Photos.Decode(l.Backup,160)!=null && Disk.Names.Equals(l.Replacement,seen.Path) &&
+                l.Monitor==seen.Monitor && Identity.Hash(seen.Path)==l.ReplacementHash?null:"recovery";
+        }catch{return "recovery";}
+    }
     internal bool Apply(Organizer organizer, Picture seen, string source) {
         var l=organizer.Log;
         var current=Host.Current();
-        if(!current.Static || !seen.Same(current) || Photos.Decode(current.Path,160)==null || !Photos.Valid(source))return false;
-        if(l.Replacement!=null && (!Own(l.Replacement)||!Disk.Names.Equals(l.Replacement,current.Path)||l.Monitor!=current.Monitor||
-            Identity.Hash(current.Path)!=l.ReplacementHash))return false;
+        if(!seen.Same(current) || Block(organizer,current)!=null || !Photos.Valid(source))return false;
         string prev=l.Replacement,hash=l.ReplacementHash;
-        if(prev==null){
-            l.Original=current.Path;l.Backup=SaveCopy(current.Path);l.Monitor=current.Monitor;
+        string backup=null,copy,copyHash;
+        try {
+            if(prev==null)backup=SaveCopy(current.Path);
+            copy=SaveCopy(source);
+            copyHash=Identity.Hash(copy);
+            // Refuse a mid-copy change before touching the recovery journal or system.
+            if(!current.Same(Host.Current()) || (prev==null && Identity.Hash(backup)!=Identity.Hash(current.Path)))
+                return false;
+        }catch(Exception e) when(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException) {
+            return false;
         }
-        var copy=SaveCopy(source);
-        l.Replacement=copy;l.ReplacementHash=Identity.Hash(copy);
+        if(prev==null){
+            l.Original=current.Path;l.Backup=backup;l.Monitor=current.Monitor;
+        }
+        l.Replacement=copy;l.ReplacementHash=copyHash;
         organizer.Persist();
         if(!Host.Set(current.Monitor,copy)) {
             l.Replacement=prev;l.ReplacementHash=hash;organizer.Persist();
@@ -152,16 +185,20 @@ internal static class Photos {
         dc.DrawImage(image,new Rect(rect.Left+(rect.Width-w)*focusX,rect.Top+(rect.Height-h)*focusY,w,h));
         dc.Pop();
     }
-    internal static WallpaperSample Inspect(string file,int mode,bool mountain,double width,double height) {
-        var image=Decode(file,512);
-        var map=new WallpaperSample {Mountain=mountain && image!=null};
-        if(image==null)return map;
+    internal static WallpaperSample Inspect(string file,int mode,bool mountain,double width,double height) =>
+        Analyze(Decode(file,512),new Picture{Path=file,Position=mode},mountain,width,height);
+    internal static WallpaperSample Inspect(Picture wall,bool mountain,double width,double height) =>
+        Analyze(Decode(wall.Path,512),wall,mountain,width,height);
+    internal static WallpaperSample Analyze(BitmapSource image,Picture wall,bool mountain,double width,double height) {
+        if(image==null)return string.IsNullOrEmpty(wall.Path) && wall.Background is uint color
+            ?WallpaperSample.FromColor(color):new WallpaperSample();
+        var map=new WallpaperSample {Mountain=mountain};
         int w=384,h=(int)Math.Max(64,Math.Min(768,w*height/width));
         var visual=new DrawingVisual();
         using(var dc=visual.RenderOpen()) {
             var rect=new Rect(0,0,w,h);
             dc.DrawRectangle(Brushes.DimGray,null,rect);
-            Draw(dc,image,rect,mode);
+            Draw(dc,image,rect,wall.Position);
         }
         var bmp=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);bmp.Render(visual);
         map.Width=w;map.Height=h;map.Bgra=new byte[w*h*4];bmp.CopyPixels(map.Bgra,w*4,0);

@@ -338,6 +338,14 @@ struct NativeState {
   var realFolders = 0, selected = 0, moved = 0, excluded = 0, recorded = 0
   var icons = false, placed = false
   var wallpaper = "kept"
+  // A failed picture change must not erase the requested interaction. This flag
+  // never grants permission to try another system write.
+  var retainedMountainRequest = false
+  mutating func retainPicture(_ plan: inout DeskPlan, changed: Bool) {
+    retainedMountainRequest = plan.wallpaper == .mountain
+    wallpaper = changed ? "changed" : "preserved"
+    plan.wallpaper = .keep
+  }
   var remaining = -1
   var remainingFolders = -1
   var extraIcons = -1
@@ -352,7 +360,7 @@ struct NativeState {
     [
       "folderCount": realFolders, "selected": selected, "moved": moved, "skipped": max(0, selected - moved),
       "excluded": excluded, "recorded": recorded, "iconsApplied": icons, "positionsVerified": placed,
-      "wallpaper": wallpaper, "systemWallpaper": true,
+      "wallpaper": wallpaper, "systemWallpaper": true, "retainedMountainRequest": retainedMountainRequest,
       "targetFolders": expectedFolders, "onlyCategories": onlyCategories, "remaining": remaining,
       "remainingFolders": remainingFolders,
       "otherIcons": extraIcons, "groupedFolders": groupedFolders,

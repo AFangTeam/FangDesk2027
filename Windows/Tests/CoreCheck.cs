@@ -51,6 +51,149 @@ internal static class CoreCheck {
                 Assert(items.Select(v=>v.Destination).Distinct().Count()==items.Count,"distinct useful category labels");
         }
     }
+    static void Colors(string repo) {
+        var create=Plan.ForReview(Plan.Initial("create"));
+        var classic=Plan.ForReview(Plan.Initial("classic"));
+        Assert(!create.IsClassic && create.Wall=="keep" && create.Tone=="auto","choice two stays independent");
+        Assert(classic.IsClassic && classic.Wall=="mountain","choice one stays classic");
+        Reject(()=>Plan.ForReview(new JObject{["wallpaper"]="keep"}),"agent plan silently became classic");
+        Assert(Plan.Read(new JObject()).IsClassic,"old installed plan remains readable");
+        var missing=new WallpaperSample();
+        Assert(missing.Source=="fallback" && !missing.HasImage && missing.Resolve(create)=="neutral","unknown is not a warm photo");
+        Assert(missing.Resolve(classic)=="sunrise" && !missing.Mountain && missing.ColorSource(classic)=="classic","classic styling does not imply a verified mountain");
+        var original=new WallpaperSample {Mountain=true,Width=1,Height=1,Bgra=new byte[]{68,48,36,255}};
+        Assert(original.Resolve(classic)=="sunrise" && original.Source=="mountain","verified original");
+        Assert(Palette.Make(missing.Resolve(create)).Pattern=="plain","no fallback ridges");
+        foreach(var item in new[]{(36,48,68,"night"),(94,180,228,"coast"),(122,120,232,"coast"),
+            (175,175,175,"neutral"),(55,139,96,"grove"),(251,161,121,"sunrise")}) {
+            var (r,g,b,tone)=item;
+            var color=WallpaperSample.FromColor((uint)(r | g<<8 | b<<16));
+            var image=new WallpaperSample {Width=1,Height=1,Bgra=new byte[]{(byte)b,(byte)g,(byte)r,255}};
+            image.Analyze();
+            Assert(color.Source=="system-color" && !color.HasImage && color.Background==$"#{r:X2}{g:X2}{b:X2}","system COLORREF");
+            Assert(image.Source=="wallpaper" && image.HasImage && color.Resolve(create)==tone && image.Resolve(create)==tone,"auto "+tone);
+        }
+        var navy=WallpaperSample.FromColor(0x443024);
+        var indigo=WallpaperSample.FromColor(0x442524);
+        var navyColors=Palette.For(create,navy);var indigoColors=Palette.For(create,indigo);
+        Assert(navy.Tone==indigo.Tone && navyColors.Paper!=indigoColors.Paper && navyColors.Accent!=indigoColors.Accent,
+            "distinct blue backgrounds produce distinct hues in auto");
+        var fixedNight=create.EditDraft();fixedNight.SetTone("night");
+        Assert(Palette.For(fixedNight,navy).Paper==Palette.For(fixedNight,indigo).Paper &&
+            Palette.For(fixedNight,navy).Accent==Palette.For(fixedNight,missing).Accent,"stable manual night");
+        Assert(Palette.For(create,original).Paper==Palette.Make("sunrise").Paper &&
+            Palette.For(create,missing).Paper==Palette.Make("neutral").Paper,"no sampling of the placeholder");
+        var demo=Plan.ForReview(Disk.Json(Path.Combine(repo,"Windows","Examples","Night.json")));
+        var custom=demo.EditDraft();custom.SetTone("auto");
+        Assert(Palette.For(custom,indigo,"calendar").Paper=="#263E5C" &&
+            Palette.For(custom,indigo,"calendar").Accent=="#9BD9FF" &&
+            Palette.For(custom,indigo,"calendar").Pattern=="orbit","card override outranks wallpaper hue");
+        Assert(demo.Mode=="create" && demo.Wall=="keep" && !demo.Organize && demo.Sky && demo.Widgets &&
+            demo.Cards.Count==0 && demo.HasCustomPaint && demo.Tone=="night","blue plan with no moves");
+        foreach(var sample in new[]{missing,original,WallpaperSample.FromColor(0x443024)}) {
+            Assert(sample.ColorSource(demo)=="manual" && sample.Resolve(demo)=="night","explicit tone wins");
+            foreach(var key in new[]{"calendar","hour","year","wishes"}) {
+                var p=Palette.For(demo,sample,key);
+                Assert(p.Pattern!="ridges" && Convert.ToInt32(p.Paper.Substring(5,2),16)>
+                    Convert.ToInt32(p.Paper.Substring(1,2),16),"blue "+key);
+            }
+        }
+        var raw=(JObject)demo.Raw.DeepClone();
+        var copy=demo.EditDraft();
+        var old=(JObject)copy.Raw["theme"].DeepClone();
+        copy.SetTone("coast");copy.RestorePaint(old,false);
+        var reopened=Plan.ForReview(copy.Raw);
+        Assert(!reopened.HasCustomPaint && reopened.Tone=="coast" && (string)reopened.Styles["hour"]["side"]=="right",
+            "recolor without losing layout");
+        copy.RestorePaint(old,true);
+        Assert(copy.HasCustomPaint && JToken.DeepEquals(demo.Raw,raw),"preview is isolated and reversible");
+        var noMoves=classic.EditDraft();
+        Assert(noMoves.Wall=="keep" && !noMoves.Organize && classic.Organize && classic.Wall=="mountain",
+            "restyle never replays wallpaper or folders");
+        Reject(()=>copy.SetTone("invalid"),"unknown manual color");
+    }
+    static void Recovery(string repo) {
+        var classic=Plan.ForReview(Plan.Initial("classic"));
+        var adaptive=Plan.ForReview(Plan.Initial("create"));
+        var empty=new WallpaperSample();
+        var navy=WallpaperSample.FromColor(0x443024);
+        var real=new WallpaperSample{Mountain=true};
+        var screen=new Box(0,0,1440,852);
+        Layout Show(Plan p,WallpaperSample sample,params Box[] used) =>
+            Layout.Make(p,sample,1440,900,screen,used,false);
+        foreach(var view in new[]{empty,navy,real}) {
+            var scene=Show(classic,view);
+            Assert(scene.Clock.Shown && scene.Art.Shown && scene.Mark=="sun","classic keeps an interactive sun");
+            Assert(WallpaperPolicy.Scene(classic.WantsSun,view.Mountain,true,true)==
+                (view.Mountain?"mountain-sun":"sun-only"),"do not report the mountain without evidence");
+        }
+        Assert(!adaptive.WantsSun && empty.Pick(adaptive)=="glint","adaptive choice stays independent");
+        var custom=Plan.ForReview(new JObject{["mode"]="classic",["motif"]="moon"});
+        Assert(!custom.WantsSun && Show(custom,empty).Mark=="moon","explicit motif has priority");
+        var narrow=new Box(690,0,60,400);
+        var partial=Show(classic,empty,narrow);
+        Assert(!partial.Clock.Shown && partial.Art.Shown && partial.Mark=="sun" && !partial.Art.Hits(narrow),
+            "sun can move when center clock is blocked");
+        var blocked=Show(classic,empty,screen);
+        Assert(!blocked.Clock.Shown && !blocked.Art.Shown && blocked.Mark=="none" &&
+            WallpaperPolicy.Scene(true,true,false,false)=="needs-space","no fake success in occupied space");
+        Assert(WallpaperPolicy.Scene(false,false,false,false)=="other","unrelated interaction");
+        foreach(int position in new[]{0,2,3,4})foreach(uint status in new uint[]{0,1}) {
+            Assert(WallpaperPolicy.Block(0,status,position,true)==null,"known static picture");
+            Assert(WallpaperPolicy.Block(0,status,position,false)=="unreadable","no readable image");
+            Assert(WallpaperPolicy.Block(1,status,position,true)=="managed","unknown background providers stay untouched");
+        }
+        Assert(WallpaperPolicy.Block(null,0,4,true)=="unknown","unknown mode requires a backup-safe source");
+        Assert(WallpaperPolicy.Block(0,2,4,true)=="slideshow" && WallpaperPolicy.Block(0,3,4,true)=="slideshow","slideshows");
+        Assert(WallpaperPolicy.Block(0,5,4,true)=="remote" && WallpaperPolicy.Block(0,8,4,true)=="unknown","remote or unknown");
+        foreach(int position in new[]{-1,1,5,6})Assert(WallpaperPolicy.Block(0,1,position,true)!=null,"unsupported position");
+        var before=classic.Raw.ToString();
+        var list=classic.NativeWidgets(false);
+        Assert(list.SequenceEqual(new[]{"calendar","hour","wishes","year","resume"}) &&
+            classic.NativeWidgets(true).Contains("photo"),"existing album and default cards");
+        var swap=classic.WithWidgets(list.Except(new[]{"resume"}).Append("water"),false);
+        Assert(swap.NativeWidgets(false).SequenceEqual(new[]{"calendar","hour","wishes","year","water"}),
+            "swapping the last card preserves the other four in order");
+        var customMountain=Plan.ForReview(new JObject{["mode"]="create",["wallpaper"]="mountain"});
+        Assert(customMountain.EditDraft().WantsSun && customMountain.EditDraft().Wall=="keep","preserve the requested interaction on later edits");
+        var changed=classic.WithWidgets(list.Except(new[]{"resume","wishes"}).Append("water"),false);
+        Assert(changed.NativeWidgets(false).OrderBy(k=>k).SequenceEqual(new[]{"calendar","hour","water","year"}) &&
+            changed.Wall=="keep" && !changed.Organize && changed.WantsSun && classic.Raw.ToString()==before,
+            "swap utility and explicitly uncheck goals without changing the original");
+        var again=changed.WithWidgets(list,true);
+        Assert(again.NativeWidgets(true).Contains("wishes") && !again.NativeWidgets(true).Contains("water"),"show goals again");
+        Reject(()=>classic.WithWidgets(new[]{"photo"},false),"no unselected photos");
+        Reject(()=>classic.WithWidgets(new[]{"milestone"},true),"no missing dates");
+        var linked=Plan.ForReview(new JObject{["mode"]="classic",["action"]="water"});
+        Assert(linked.NativeWidgets(false).Contains("water"),"keep wallpaper-linked tools");
+        Assert(linked.SunsetDraft().NativeWidgets(false).Contains("water"),"sun does not drop a previously linked utility");
+        Reject(()=>linked.WithWidgets(list,false),"do not break wallpaper link");
+        var paper=Plan.ForReview(Disk.Json(Path.Combine(repo,"Example","PaperPlane.json")));
+        var preserve=paper.WithWidgets(new[]{"habit","hour"},false);
+        Assert(preserve.Target==paper.Target && preserve.WidgetOrder(false).Contains("Letter.html") &&
+            JToken.DeepEquals(preserve.Goals,paper.Goals) && !preserve.Organize,"keep linked HTML and wishes data");
+        var sun=paper.SunsetDraft();
+        Assert(sun.WantsSun && sun.Wall=="mountain" && sun.Action=="focus" && sun.Target==null && !sun.Organize &&
+            sun.Cards.Count==paper.Cards.Count && paper.Action=="card" && JToken.DeepEquals(paper.Goals,sun.Goals),
+            "sun edit changes only interaction and wallpaper request");
+        Assert(sun.EditDraft().WantsSun && sun.EditDraft().Wall=="keep","sun-only result requests no future replacement");
+        foreach(string name in new[]{"Sun","SunWater"}) {
+            var p=Plan.ForReview(Disk.Json(Path.Combine(repo,"Windows","Examples",name+".json")));
+            var keys=Show(p,empty).Tiles.Select(t=>t.Key).ToArray();
+            Assert(!p.Organize && p.Wall=="keep" && p.Minutes==25 && p.WantsSun && keys.Length==5 &&
+                keys.Contains(name=="Sun"?"resume":"water"),"shipped-compatible example "+name);
+        }
+        var origin=new DateTime(2027,1,1,9,0,0);
+        var current=new Moments{Now=origin};
+        current.Start(25);current.Tick(origin.AddMinutes(1));current.Toggle();
+        Assert(Moments.Demonstration(origin,25,0).SunProgress==0 &&
+            Math.Abs(Moments.Demonstration(origin,25,.5).SunProgress-.5)<.0001,"isolated sunset start and midpoint");
+        var end=Moments.Demonstration(origin,25,1);
+        Assert(end.Finish && end.SunProgress==1 && !end.Focus && current.Focus && current.PausedAt!=null &&
+            current.Remaining==1440,"preview cannot seek a live paused focus session");
+        end.Tick(end.Now.AddSeconds(35));
+        Assert(!end.Finish && end.SunProgress==0,"sun returns after finale");
+    }
     static void Geometry(string repo) {
         string ex=Path.Combine(repo,"Example");
         foreach(string choice in "Classic Writer PaperPlane Photographer Creative Surprise".Split(' ')) {
@@ -181,7 +324,7 @@ internal static class CoreCheck {
         Directory.CreateDirectory(root);
         try {
             string repo=Path.GetFullPath(args.Length==0?".":args[0]);
-            Recipes(repo);Geometry(repo);Scratch(root);Shortcuts(root);
+            Recipes(repo);Colors(repo);Recovery(repo);Geometry(repo);Scratch(root);Shortcuts(root);
             Console.WriteLine("PASS "+Passed+" portable checks with isolated files");
             return 0;
         } finally { Directory.Delete(root,true); }

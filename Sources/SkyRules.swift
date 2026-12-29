@@ -58,7 +58,7 @@ struct Composition {
 
   static func build(
     size: CGSize, plan: DeskPlan, original: Bool, sample: SkySample?,
-    obstacles: [Box] = [], safe: Box? = nil
+    obstacles: [Box] = [], safe: Box? = nil, recoverSun: Bool = false
   ) -> Composition {
     let w = size.width
     let h = size.height
@@ -263,6 +263,17 @@ struct Composition {
       pool.removeAll { mark in
         fields[mark] == nil && [.tide, .ripple, .sail, .mistbow, .petals, .fireflies, .aurora, .meteor, .trace, .ink].contains(mark)
       }
+    }
+    // Only a rejected or superseded mountain request carries this preference.
+    // Keep the normal rules for custom motifs, faces, bright lights and busy photos.
+    if recoverSun, wanted == .auto || wanted == .sun,
+      plan.action == nil || plan.action == .focus,
+      !protected, !hot, !dramatic, !strongContrast, !busy, !city, !water,
+      sample == nil || (clean && !tooBusy && subject?.intersects(shape) != true),
+      bounds.contains(result), Place.fits(result, obstacles, 4)
+    {
+      pool.removeAll { $0 == .sun }
+      pool.insert(.sun, at: 0)
     }
     if !pool.contains(.glint) { pool.append(.glint) }
     let recommended = pool[0]

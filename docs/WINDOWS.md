@@ -2,7 +2,7 @@
 
 [中文说明](../Windows/README.zh-CN.md) · [Windows user guide](../Windows/README.md) · [macOS agent guide](AGENT_START.md)
 
-Use a regular Windows session with access to this PC. Leave the Mac app, scripts and GitHub's default Mac release alone. A Windows **preview** is available at [windows-v0.1.1](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.1). Prefer Windows 11 x64. The app targets .NET Framework 4.8 on Windows. The developer SDK, Git, Node, Python, an administrator session and Computer Use are unnecessary. HTML cards need the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Built-in cards and the wallpaper use WPF.
+Use a regular Windows session with access to this PC. Leave the Mac app, scripts and GitHub's default Mac release alone. A Windows **preview** is available at [windows-v0.1.2](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.2). Prefer Windows 11 x64. The app targets .NET Framework 4.8 on Windows. The developer SDK, Git, Node, Python, an administrator session and Computer Use are unnecessary. HTML cards need the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Built-in cards and the wallpaper use WPF.
 
 > 用 GitHub 上的 AFangTeam/FangDesk2027，帮我配一套适合我的 Windows 桌面。
 
@@ -14,13 +14,13 @@ Use a regular Windows session with access to this PC. Leave the Mac app, scripts
 
 ## Get the Windows release
 
-The tag `windows-v0.1.1` and the asset `FangDesk2027-Windows-0.1.1.zip` are specific to Windows. Prefer a matching, verified copy outside the desktop if one already exists. Inspect the download and commands. The preview has no Authenticode signature. Preserve download markings and Windows security choices. Stop for a block, cancellation, unexpected shell dialog or failed verification. No execution-policy changes, elevated session, unblock commands or click automation.
+The tag `windows-v0.1.2` and the asset `FangDesk2027-Windows-0.1.2.zip` are specific to Windows. Prefer a matching, verified copy outside the desktop if one already exists. Inspect the download and commands. The preview has no Authenticode signature. Preserve download markings and Windows security choices. Stop for a block, cancellation, unexpected shell dialog or failed verification. No execution-policy changes, elevated session, unblock commands or click automation.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $repo = 'AFangTeam/FangDesk2027'
-$tag = 'windows-v0.1.1'
-$label = 'FangDesk2027-Windows-0.1.1'
+$tag = 'windows-v0.1.2'
+$label = 'FangDesk2027-Windows-0.1.2'
 $info = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$repo/releases/tags/$tag"
 if ($info.draft -or $info.tag_name -ne $tag -or !$info.prerelease) { throw 'Unexpected tag' }
 $assets = @($info.assets | Where-Object { $_.name -eq "$label.zip" -and $_.state -eq 'uploaded' })
@@ -47,7 +47,15 @@ For an existing trusted copy, reuse its complete extracted folder. If another co
 
 ## Create one local plan
 
-Put a UTF-8 `plan.json` in a **private new directory outside the desktop and repository**. Use the fields that help this person. Here is a minimal full classic plan.
+Put a UTF-8 `plan.json` in a **private new directory outside the desktop and repository**. Keep the selected design direction explicit in every external plan. A full **Adapt my desktop** plan with the current wallpaper and a move review starts here.
+
+```json
+{"mode":"create","scope":"all","wallpaper":"keep","tone":"auto","organize":"review"}
+```
+
+Use `"organize":"later"` when the request is only about colors. Reserve `"classic"` for an explicit choice of AFang’s setup. The upstream `Adaptive.json` example adapts **folder names** and requests the classic mountain design. Never use it as a starting point for the viewer’s own wallpaper. Version 0.1.1 defaults a missing mode to classic. Check this before opening the review.
+
+A minimal full classic plan follows.
 
 ```json
 {"mode":"classic","scope":"all","wallpaper":"mountain","organize":"review"}
@@ -61,6 +69,23 @@ For any mode, the host can infer 3–5 categories from types and a shallow exten
 - Choose `tone` from `auto sunrise coast night`. For per-card styles put the contents of [Theme.json](../Example/Theme.json) inside `theme`. Windows supports `paper`, `ink`, `accent`, `side`, `crop` for photos and `size` at `1x1`, `2x1` or `4x4`. Text-heavy tiles use at least 2×1. Landscape decorations support `ridges waves orbit dots plain`. Mac SF Symbol names are ignored. Reserve room for a third-party panel with `"layout":{"basis":[1920,1080],"reserved":[[0,0,340,430]]}` in primary-screen units. `omit` can hide a named card. Never assume the tool can identify third-party widgets or inspect a screenshot without permission.
 - A wallpaper action may be `focus` (`minutes` from 1–180), `progress`, `plan`, `water`, `habit`, `rest`, `reflection` with `message`, `unfold` or `card` with a matching HTML `target`. Use `motif:"auto"`, a [named shape](SKY.md) or bounded numeric `skyLines` with `ink` or `trace`. Windows uses its own color, texture and layout analysis. It does not run Apple Vision. Keep the time centered, the click target near the center of your drawing and leave room for desktop icons. Busy scenes can get a glint or no accent.
 - Use the four [card recipes](CARDS.md) inside `cards` with their existing local fields. Templates ship in the package. Never substitute an invented schedule. For a custom `{"file":"Sketch.html","side":"right","size":"2x1"}`, place that self-contained UTF-8 file beside the plan. Use a simple English file name, ≤384 KiB, inline code and no external assets. A card can call `await window.FangDesk.load()` and `await window.FangDesk.save(value)` for a small JSON value under 8 KiB. Listen for `fangdeskactivate` and call `event.preventDefault()` to acknowledge a linked tap. No system command, calendar, project port, credential or arbitrary file bridge is exposed. Only install trusted HTML. The local files are readable to the current user.
+
+### A viewer already has the widgets but wants the original scene
+
+First distinguish the requested route, the system picture and the interaction. A classic heading, orange cards or a ticked checkbox do not prove that Windows accepted a new wallpaper. A gray-blue preview can be a placeholder. With a blocked backup keep the user’s existing setup, never run a restore or folder sweep to fix the scene.
+
+1. On **0.1.1**, point the viewer to the original `Assets\Mountain.jpg` in the extracted Windows package. If the viewer chooses to change it manually, have them note their earlier wallpaper and mode, set the main background in [Windows settings](https://support.microsoft.com/en-us/windows/experience/personalization/change-the-desktop-background-in-windows), clear the top center, and choose **Refresh layout**. A manual change is reversed by the viewer in Windows. A click starts the default 25-minute focus action. The picture itself is static.
+2. If the mark is still missing, [Sun](../Windows/Examples/Sun.json) explicitly requests the sun. [SunWater](../Windows/Examples/SunWater.json) also swaps the resume card for water. Obtain the examples separately for older releases. Use only for a default profile with no ongoing timer. Both preserve the wallpaper and skip sorting. For custom profiles, carry only the requested edits into a private copy as described below. Preserve personal data and HTML. Do not load a fresh example over a personal album.
+3. On builds offering **Bring back mountains and sun…**, prefer its isolated review and independent demo. Only a confirmed wallpaper edit may write the system picture. **Choose widgets…** clones the active profile. It preserves the current picture, focus session and state. A tool bound to the primary action must stay available.
+4. For a pending review inspect `draft.scene`, `draft.wallpaper`, `draft.sort` and `draft.visibleTools`. After applying, look for fresh `sunVisible`, `clockVisible`, `mountainDetected` and `visibleTools` if available. `mountain-sun` means original photo plus both controls. `sun-only` means both controls over a background that was not verified as the original. `needs-space` warrants checking the upper center, icon placement and visibility. A successful preview alone is insufficient. Report a preserved or unconfirmed wallpaper as such.
+
+### Check colors without redoing setup
+
+- A request to keep the current wallpaper and adapt its colors uses `mode:"create"` and `wallpaper:"keep"`. If a local image is unreadable, say so. Ask for no screenshots or uploads. A solid background may be available as a separate system color.
+- For a **new** fixed blue design with no moves use [Night](../Windows/Examples/Night.json). The file works on 0.1.1 when supplied separately. `tone:"night"` alone still includes warm highlights in 0.1.1. Explicit `theme.widgets` colors and patterns take priority over `tone`, including `auto`.
+- To recolor an **existing** desktop in builds with **Change widget colors…**, prefer that tray action. The review retains individual styles by default. Turn off the option only if the viewer wants the new palette on those cards too. The operation preserves the existing mode, tools, album, local cards and state. **Switch to previous widgets…** switches profiles and leaves files and wallpaper alone.
+- In 0.1.1, work from a private **copy** of the active plan and any referenced local HTML. Keep the other settings, use `wallpaper:"keep"` and `organize:"later"`, and touch only the intended color and pattern fields. A new profile may change layout and resets live focus. The existing photo selection stays with the earlier profile. Stop before switching if this would lose the viewer’s desired display or other active work. Do not modify the active directory, album or recovery journal.
+- In 0.1.1 the adapted review says **Your desktop**. In newer builds look for **Adapt my desktop**. For a no-move request check **Keep the current wallpaper** and **No file moves**. Cancel a mismatched review. Unchecking individual entries alone can still create categories.
 
 ## Validate, review, read back
 
@@ -79,6 +104,8 @@ $status = Join-Path $env:LOCALAPPDATA 'FangDesk2027\Windows\status.json'
 Explain that real paths change, OneDrive can sync moves and project links may break. Let the viewer confirm or cancel the single review and handle all Windows prompts. Never confirm on their behalf. Do not bypass the review with shell moves. No screenshot is necessary.
 
 Never dismiss a Windows security dialog. If WebView2 is unavailable, preserve the plan, explain the optional runtime and offer a WPF version of the same useful action.
+
+During review, top-level `mode` and `wallpaperReadable` can describe the prior profile. Where available, inspect `draft.mode`, `draft.wallpaper`, `draft.sort`, `draft.wallpaperSource`, `draft.widgetPaletteSource`, `draft.resolvedTone` and `draft.customPaint`. A fallback background is a placeholder. A successful system-color query is separate from a decoded image. Explicit per-card paint can override the base palette. On 0.1.1 inspect the supplied JSON and the visible review instead of guessing the draft from active fields.
 
 After confirmation, wait for a fresh receipt. Read it only if `pid` matches the running instance. Handle `cancelled`, `interrupted` and `partial-restore` as incomplete. Never retry moves without another local review. Require `operation:"active"`, `desktopVisible:true` for visible components, `clockCentered:true` for clock plans, the expected `sideWidgets` and `htmlReady == htmlExpected`. A linked card needs `boundCardReady:true`. Check actual `motif` and `artwork`. `artClickThrough` describes the decorative layer only. A separate small region handles clicks. `focusActive` and `focusPaused` follow a focus tap. If you requested replacement check `wallpaper:"verified"`. For sorting check `organizerComplete`, `folderCount`, `moved`, `skipped`, `onlyCategories` and `placement`. Only `verified` means the lower row was measured. Auto-arranged, hidden or unavailable icons must be reported honestly. Check `selectedPhotos` and `photoShown` if the viewer opted into a gallery. `wallpaperReadable` indicates whether the host could sample the picture. A status receipt cannot prove a physical click or subjective satisfaction. Test the intended interaction where authorized. Diagnose issues from counts, without sending personal data.
 

@@ -45,3 +45,33 @@ Use [layout controls](LAYOUT.md) when only moving a card. Initial styling needs 
 - Put only referenced photos in `Backgrounds/` beside `Theme.json`. Each must be a real local image, at most 12 MiB, 48 MP and 16,000 px per side. Use 1–64 ASCII letters, digits, hyphens or underscores followed by `.jpg`, `.jpeg`, `.heic`, `.png` or `.webp`. No URLs, links, subpaths or other files. Only use images the viewer explicitly chooses. Copies may include metadata. Do not upload or publish the draft.
 - Top-level `motif` controls the interactive detail on the wallpaper. Merge it next to `version` and `widgets`. Use `auto`, a live choice or your own [skyLines](SKY.md) with `ink` or `trace`. Example `{"version":1,"widgets":{},"motif":"trace","skyLines":[[[4,65],[29,40],[51,52],[78,18],[97,30]]]}`. The host chooses placement and contrast. Use `fd sky NAME` for a single switch. A theme changes appearance while the plan owns the click.
 - Theme files have a 64 KiB limit. They cannot run code or grant access. New tools, folder rules and the primary click belong in the [design plan](AUTHORING.md). Built-in presets are also available by right-clicking a card.
+
+### When an adapted desktop still looks like the mountain preset
+
+Check the actual profile, wallpaper and overrides separately. A fresh full adaptation uses
+`mode:"create"`, `wallpaper:"keep"` and `tone:"auto"`. A chapter extension preserves
+the accepted Theme.json. Setting auto alone does not clear its explicit colors. Never reset
+the whole profile or the file journal to change the appearance.
+
+For an existing profile, export the accepted style into a new private directory as above.
+If the viewer wants the affected cards to follow the wallpaper again, remove only their
+unwanted `paper`, `ink` and `accent` fields. Keep size, side, images, crop, controls and
+state. Use `pattern:"plain"` to suppress mountain decoration if requested. With a known
+color preference and an unreadable picture, set the desired colors directly on those cards.
+Validate and preview. Leave acceptance to the viewer. Check `analysis` and `styledWidgets`.
+Builds reporting `widgetPaletteSource` and `widgetColorOverrides` also distinguish the
+base palette from per-card color overrides. A fallback is not a sampled wallpaper.
+
+### Keep the original sun when a system picture cannot be verified
+
+On Mac, check the system wallpaper receipt independently of the interaction. A mountain
+choice can leave the current wallpaper in place if its backup fails or the viewer later
+changes it. In builds reporting `requestedWallpaper`, `wallpaper` and `nativeDesktop.wallpaper`,
+compare the original request with the effective picture and the system result. A retained
+request can keep the focus sun on a clear surface. Faces, competing bright sources, busy
+crops and obstructions still take priority. Explicit custom motifs and deliberate current
+wallpaper choices keep their own rules. Check `motif`, `elementVisible` and `clockCentered`.
+
+Use the menu bar to retry the mountain after review or reveal the bundled original if
+offered. After a manual wallpaper change use the menu to match the current picture again.
+Use the existing widget checklist to change tools without running folder setup.

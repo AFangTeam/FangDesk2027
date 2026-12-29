@@ -51,9 +51,12 @@ internal sealed partial class Host:IDisposable {
         Item(T("结束本次专注","End focus session"),StopFocus);
         Item(T("打开提词器","Open teleprompter"),()=>Prompter.Open(null));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        Item(T("重新检测位置","Refresh layout"),()=>{if(active!=null){hidden=false;Display();}});
+        Item(T("重新检测位置","Refresh layout"),()=>{if(active!=null){hidden=false;Display();SceneHint();}});
         Item(T("整理新增文件…","Review new files…"),()=>_=Configure(null,true));
         Item(T("重新配置…","Set up desktop…"),()=>_=Configure(null));
+        Item(T("找回山景和太阳…","Bring back mountains and sun…"),()=>EditDesktop(EditKind.Sun));
+        Item(T("更换组件…","Choose widgets…"),()=>EditDesktop(EditKind.Widgets));
+        Item(T("只改组件配色…","Change widget colors…"),()=>EditDesktop(EditKind.Colors));
         Item(T("载入 Agent 方案…","Load agent plan…"),()=>{var path=UI.Pick(true);if(path!=null)_=Configure(path);});
         Item(T("切换到上一套组件…","Switch to previous widgets…"),SwitchBack);
         Item(T("停止展示照片","Stop showing photos"),StopAlbum);
@@ -136,7 +139,7 @@ internal sealed partial class Host:IDisposable {
         icons=Explorer.Read(desktop);
         measured=DateTime.UtcNow;
         geometry=Geometry(icons);
-        sample=Photos.Inspect(picture.Path,picture.Position,OriginalPhoto(picture.Path),ScreenInfo.W,ScreenInfo.H);
+        sample=Photos.Inspect(picture,OriginalPhoto(picture.Path),ScreenInfo.W,ScreenInfo.H);
         albumCache=active.Pictures.ToArray();
         List<Box> avoid=icons.Obstacles.ToList();
         if(!icons.Available) {
@@ -231,9 +234,20 @@ internal sealed partial class Host:IDisposable {
             var live=windows.Count(w=>w.VisibleNow);
             var plan=active?.Plan;
             bool shown=live>0&&!hidden && !closing;
+            bool sun=shown && layout.Art.Shown && layout.Mark=="sun" && artFace?.VisibleNow==true && artControl?.VisibleNow==true;
+            bool clockVisible=shown && layout.Clock.Shown && windows.Any(w=>w.Key=="clock" && w.VisibleNow);
             var info=new {
                 version=Disk.Version, pid=Process.GetCurrentProcess().Id,operation, measuredUtc=measured,
                 desktopVisible=shown,windowCount=live,mode=plan?.Mode,wallpaper=wallResult,
+                // Existing top-level data describes the active desktop. Keep the review separate.
+                draft=pendingReview?.Receipt, sunVisible=sun, clockVisible,
+                mountainDetected=sample?.Mountain==true && sample.HasImage,
+                scene=hidden||closing?"hidden":WallpaperPolicy.Scene(plan?.WantsSun==true,sample?.Mountain==true,clockVisible,sun),
+                visibleTools=shown?layout.Tiles.Where(t=>!active.Html.ContainsKey(t.Key) &&
+                    windows.Any(w=>w.Key==t.Key && w.VisibleNow)).Select(t=>t.Key).ToArray():Array.Empty<string>(),
+                wallpaperSource=sample?.Source,
+                widgetPaletteSource=plan==null?null:sample?.ColorSource(plan),
+                resolvedTone=plan==null?null:sample?.Resolve(plan),customPaint=plan?.HasCustomPaint,
                 folderCount=expected?.Length??0,moved,skipped,organizerComplete=fullSort && actual,onlyCategories=only,
                 measuredFolders=actual,placement,autoArrange=icons?.Auto,explorerAvailable=icons?.Available==true,
                 clockCentered=shown && layout.Clock.Shown && Math.Abs(layout.Clock.CX-layout.W/2)<.1,
@@ -242,7 +256,7 @@ internal sealed partial class Host:IDisposable {
                 sideWidgets=shown?layout.Tiles.Count:0,htmlExpected=plan?.Cards.Count??0,htmlReady=html.Count(w=>w.Html.Ready),
                 boundCardReady=plan?.Action=="card" && html.Any(w=>w.Key==plan.Target&&w.Html.Ready&&w.VisibleNow),
                 foldersReviewed=operation=="active"&&expected!=null,canRestore=organizer?.Log.HasPending==true,
-                wallpaperReadable=sample?.Bgra!=null,selectedPhotos=albumCache.Length,photoShown=shown&&pictureTile!=null&&layout.Tiles.Any(t=>t.Key=="photo"),
+                wallpaperReadable=sample?.HasImage==true,selectedPhotos=albumCache.Length,photoShown=shown&&pictureTile!=null&&layout.Tiles.Any(t=>t.Key=="photo"),
                 workArea=shown?ScreenInfo.Work.Array():Array.Empty<double>(),scale=lastScale
             };
             var json=Newtonsoft.Json.JsonConvert.SerializeObject(info);

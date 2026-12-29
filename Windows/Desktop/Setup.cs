@@ -53,6 +53,85 @@ internal sealed partial class Host {
         }
         return Profile.Draft(Plan.Read(data),null,store.Templates);
     }
+    Review pendingReview;
+    bool ConfirmDraft(Review review) {
+        pendingReview=review;
+        review.OnChange=Status;
+        operation="review";Status();
+        try {return review.Window.ShowDialog()==true;}
+        finally {pendingReview=null;review.OnChange=null;}
+    }
+    void OpenWallpaperFolder() {
+        // This is a fixed app asset, never a path or a command from an agent plan.
+        if(!Photos.Valid(store.Mountain)) {
+            Program.ShowError(new InvalidDataException(T("请完整解压 Windows 版，缺少 Assets 里的 Mountain.jpg。",
+                "Extract the complete Windows package. Assets/Mountain.jpg is missing.")));return;
+        }
+        try {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                FileName=Path.GetDirectoryName(store.Mountain),UseShellExecute=true,Verb="open"
+            });
+        }catch(Exception e){Program.ShowError(e);}
+    }
+    void SceneHint() {
+        if(active?.Plan.WantsSun!=true || layout==null)return;
+        if(!layout.Clock.Shown || !layout.Art.Shown || layout.Mark!="sun") {
+            Notify(T("中上方空间不足。请移开几枚图标，再点「重新检测位置」。",
+                "Make room in the upper center, then choose Refresh layout."));return;
+        }
+        if((active.Plan.Wall=="mountain" || wallResult=="unconfirmed") && !sample.Mountain) {
+            Notify(T("未确认山景。托盘「找回山景和太阳…」可打开原图；太阳可单独使用。",
+                "Mountains not confirmed. Open the original picture from the tray. The sun works independently."));
+        }
+    }
+    // One review and a fresh profile. Only the sun edit may request a wallpaper write.
+    // Never scan, sort, decorate or reposition the viewer's files in any of these editors.
+    void EditDesktop(EditKind kind) {
+        if(locked)return;
+        bool scene=kind==EditKind.Sun;
+        if(active==null || !(scene?active.Plan.Sky:active.Plan.Widgets)) {
+            Notify(scene?T("先启用时钟与壁纸互动。","Enable the clock first."):T("先启用桌面组件。","Set up your widgets first."));return;
+        }
+        locked=true;
+        try {
+            var copy=active.EditDraft();
+            if(scene)copy.Plan=active.Plan.SunsetDraft();
+            var initial=(Newtonsoft.Json.Linq.JObject)copy.Plan.Raw.DeepClone();
+            var previous=systemWallpaper.Current();
+            bool mountain=OriginalPhoto(previous.Path);
+            Organizer engine=null;
+            if(scene && !mountain) {
+                if(Photos.Decode(store.Mountain,240)==null)throw new InvalidDataException(T(
+                    "找不到山景原图。请完整解压 Windows 版。","Extract the full Windows package to recover Mountain.jpg."));
+                try {engine=Journal();}catch{ /* Keep the existing picture and offer the sun only. */ }
+            }
+            var desired=scene?new Picture{Path=store.Mountain,Monitor=previous.Monitor,Position=previous.Position}:previous;
+            var review=new Review(copy,previous,desired,new List<Entry>(),null,false,false,false,
+                existing:Explorer.Read(desktop),currentMountain:mountain,kind:kind,
+                wallBlock:scene&&!mountain?walls.Block(engine,previous):null,openOriginal:OpenWallpaperFolder);
+            if(!ConfirmDraft(review)){operation="cancelled";Status();return;}
+            bool sameWidgets=kind==EditKind.Widgets && new HashSet<string>(
+                active.Plan.NativeWidgets(active.Pictures.Count>0)).SetEquals(copy.Plan.NativeWidgets(copy.Pictures.Count>0));
+            if(sameWidgets || !scene && Newtonsoft.Json.Linq.JToken.DeepEquals(copy.Plan.Raw,initial)) {
+                operation="active";Status();return;
+            }
+            // A local HTML card can finish saving while the review is open.
+            var latest=active.EditDraft();latest.Plan=copy.Plan;copy=latest;
+            operation="applying";moved=skipped=0;wallResult="unchanged";Status();
+            if(scene && !mountain) {
+                wallResult=!review.Replace?"preserved":
+                    engine!=null && walls.Apply(engine,previous,store.Mountain)?"verified":"unconfirmed";
+                // Persist only what the user approved and the system confirmed.
+                if(wallResult!="verified")copy.Plan=copy.Plan.EditDraft();
+            }
+            // An already correct profile needs no duplicate entry, even if the photo changed.
+            if(!Newtonsoft.Json.Linq.JToken.DeepEquals(copy.Plan.Raw,active.Plan.Raw)) {
+                store.Put(copy);active=copy;
+            }
+            operation="active";hidden=false;Display();SceneHint();
+        }catch(Exception e){operation="interrupted";Status();Program.ShowError(e);}
+        finally {locked=false;}
+    }
     async Task Configure(string file,bool sweep=false) {
         if(locked)return;
         locked=true;
@@ -99,9 +178,11 @@ internal sealed partial class Host {
                 return;
             }
             var before=Explorer.Read(desktop);
-            var review=new Review(draft,previous,desired,entries,bins,cloud,before.Auto,canSort,warning,sweep,before,engine?.Log.HasFolders==true,OriginalPhoto(previous.Path)){Desktop=desktop};
-            operation="review";Status();
-            if(review.Window.ShowDialog()!=true) {
+            var review=new Review(draft,previous,desired,entries,bins,cloud,before.Auto,canSort,warning,sweep,before,engine?.Log.HasFolders==true,OriginalPhoto(previous.Path),
+                pickedMountain:plan.Wall=="pick" && OriginalPhoto(next),
+                wallBlock:!sweep && plan.Wall!="keep"?walls.Block(engine,previous):null,
+                openOriginal:OpenWallpaperFolder){Desktop=desktop};
+            if(!ConfirmDraft(review)) {
                 operation="cancelled";Status();return;
             }
             var waiting=Busy(T("正在布置桌面","Setting up your desktop"),out var progress);
@@ -112,11 +193,15 @@ internal sealed partial class Host {
                 wallResult="unchanged";placement="unchanged";
                 operation="applying";Status();
                 if(review.Replace && engine!=null)
-                    wallResult=walls.Apply(engine,previous,next)?"verified":"preserved";
-                if(review.Sort && canSort) {
+                    wallResult=walls.Apply(engine,previous,next)?"verified":"unconfirmed";
+                else if(!sweep && plan.Wall!="keep" && !OriginalPhoto(previous.Path))wallResult="preserved";
+                // A changed wallpaper between preview and Apply invalidates a combined review.
+                bool skipMoves=review.Replace && wallResult!="verified";
+                if(review.Sort && canSort && !skipMoves) {
                     var selected=new HashSet<string>(entries.Where(f=>f.Selected&&f.Eligible).Select(e=>e.Name),Disk.Names);
                     engine.RememberPoints(before.Points.Where(k=>selected.Contains(k.Key)).ToDictionary(k=>k.Key,k=>k.Value));
-                    string tone=plan.Tone=="auto"?Photos.Inspect(systemWallpaper.Current().Path,previous.Position,review.Replace&&plan.Wall=="mountain",ScreenInfo.W,ScreenInfo.H).Tone:plan.Tone;
+                    var liveWall=systemWallpaper.Current();
+                    string tone=Photos.Inspect(liveWall,OriginalPhoto(liveWall.Path),ScreenInfo.W,ScreenInfo.H).Resolve(plan);
                     Action<OwnedDirectory,string,int> iconMaker=null;
                     if(review.Icons && !cloud)
                         iconMaker=(rec,dir,i)=>waiting.Dispatcher.Invoke(()=>Paint.Decorate(rec,dir,i,tone));
@@ -145,9 +230,17 @@ internal sealed partial class Host {
                     active=draft;hidden=false;moments=new Moments();
                 }
                 operation="active";Display();
-                var note=review.Sort?T($"已移动 {moved} 项，保留 {skipped} 项。",$"Moved {moved}, kept {skipped}. "):T("未移动文件。","No files moved. ");
+                var note=review.Sort && !skipMoves?T($"已移动 {moved} 项，保留 {skipped} 项。",$"Moved {moved}, kept {skipped}. "):T("未移动文件。","No files moved. ");
                 if(placement=="auto"||placement=="explorer")note+=T("位置由资源管理器决定。","Explorer controls icon positions. ");
-                if(!sweep && (wallResult=="preserved" || plan.Wall!="keep"&&!review.Replace))note+=T("原壁纸已保留。","Original wallpaper kept. ");
+                if(skipMoves)note+=T("未能确认新壁纸，已跳过本次整理。","Could not confirm the new wallpaper. Sorting skipped. ");
+                else if(wallResult=="preserved")note+=T("原壁纸已保留。","Original wallpaper kept. ");
+                if(!sweep && plan.WantsSun) {
+                    if(!layout.Clock.Shown || !layout.Art.Shown)
+                        note+=T("中上方空间不足，请移开图标再重新检测位置。","Clear the upper center and refresh the layout. ");
+                    else if(plan.Wall=="mountain" && !sample.Mountain)
+                        note+=T("托盘可找回山景和太阳。","Use the tray to recover the mountains and sun. ");
+                    else if(plan.Action=="focus")note+=T("点太阳或时钟开始专注。","Click the sun or clock to focus. ");
+                }
                 Notify(note+T("右键托盘图标可还原。","Use the tray to restore."));
                 if(!sweep && !plan.Widgets&&!plan.Sky)Notify(T("整理结束，可从任务栏托盘还原。","Sorting finished. Restore is available in the tray."));
             }finally{waiting.Close();}

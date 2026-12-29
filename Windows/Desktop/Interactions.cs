@@ -99,7 +99,7 @@ internal sealed partial class Host {
             case "habit":data.Habit=!data.Habit;modified=true;break;
             case "water":data.Water=Math.Min(99,Math.Max(0,data.Water+(right?-1:1)));modified=true;break;
             case "palette":
-                var t=Palette.Make(plan.Tone=="auto"?sample.Tone:plan.Tone);
+                var t=Palette.For(plan,sample,"palette");
                 string hex=Tiles.Swatches(sample,t)[Math.Max(0,Math.Min(4,(int)(x*5)))];
                 Clipboard.SetText(hex);Flash(T("已复制  ","Copied  ")+hex);break;
             case "rest":moments.RestUntil=moments.Breath>0?(DateTime?)null:DateTime.Now.AddSeconds(20);break;

@@ -6,7 +6,7 @@ setopt pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 readonly here=${0:A:h}
-readonly version=0.9.1
+readonly version=0.9.2
 readonly owner=AFangTeam
 # The public project name changed. The published app, asset names and recovery paths stay stable.
 readonly project=FangDesk2027

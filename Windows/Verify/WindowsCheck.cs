@@ -56,10 +56,16 @@ internal static class WindowsCheck {
         Assert(Photos.Valid(mountain)&&Photos.Valid(other),"fixed-drive JPEG inputs");
         Assert(Photos.Decode(mountain,160)?.PixelWidth==160,"WIC mountain decode");
         Assert(Photos.Decode(other,160)?.PixelWidth==160,"WIC alternate decode");
+        Assert(op.Block(null,wallpaper.Current())=="recovery","a missing recovery ledger never authorizes the edit");
+        var stale=new Picture {Path=other,Static=true,Monitor="test"};
+        Assert(!op.Apply(reverse,stale,other) && wallpaper.Current().Path==mountain &&
+            reverse.Log.Replacement==null,"wallpaper changed between review and apply");
         Assert(op.Apply(reverse,wallpaper.Current(),other),"wallpaper receipt");
         Assert(op.Restore(reverse)=="restored"&&wallpaper.Current().Path==mountain,"wallpaper undo");
         Assert(op.Apply(reverse,wallpaper.Current(),other),"wallpaper repeat");
         wallpaper.Value.Path=other;
+        Assert(op.Block(reverse,wallpaper.Current())=="recovery" && !op.Apply(reverse,wallpaper.Current(),mountain),
+            "later manual choice stops a second replacement");
         Assert(op.Restore(reverse)=="preserved" && wallpaper.Current().Path==other,"later manual change preserved");
         wallpaper.Value.Static=false;
         Assert(!op.Apply(reverse,wallpaper.Current(),mountain),"slideshow preserved");
@@ -70,10 +76,97 @@ internal static class WindowsCheck {
         Assert(second.State.Goals[0]==2 && second.State.Note=="fixture","carry state");
         store.Switch(store.Previous);
         Assert(store.Read(store.Current).State.Goals[0]==2,"profile rollback");
+        var active=store.Read(store.Current);
+        active.Album.Add(AlbumEntry.From(other));
+        active.State.Next="keep task";
+        var restyle=active.EditDraft();
+        restyle.Plan.SetTone("night");
+        store.Put(restyle);
+        var kept=store.Read(store.Current);
+        Assert(kept.Plan.Tone=="night" && kept.State.Goals[0]==2 && kept.State.Note=="fixture"
+            && kept.Pictures.Single()==other && kept.State.Next=="keep task","color copy persists data and album");
+        Assert(store.Read(store.Previous).Plan.Tone=="auto" && !kept.Plan.Organize && kept.Plan.Wall=="keep",
+            "color copy retains prior profile and forbids physical changes");
+        var edit=kept.EditDraft();
+        edit.Plan=edit.Plan.WithWidgets(new[]{"calendar","photo","water","year"},true);
+        store.Put(edit);
+        var changed=store.Read(store.Current);
+        Assert(changed.Plan.NativeWidgets(true).Contains("water") && !changed.Plan.NativeWidgets(true).Contains("wishes")
+            && changed.Pictures.Single()==other && changed.State.Goals[0]==2 && changed.State.Next=="keep task",
+            "chooser hides cards without losing user data");
+        var recovery=changed.EditDraft();
+        recovery.Plan=changed.Plan.SunsetDraft().EditDraft();
+        store.Put(recovery);
+        var sun=store.Read(store.Current);
+        Assert(sun.Plan.WantsSun && sun.Plan.Wall=="keep" && !sun.Plan.Organize && sun.Pictures.Single()==other
+            && sun.State.Note=="fixture" && sun.Plan.NativeWidgets(true).Contains("water"),"sun only keeps the selection");
+        store.Switch(store.Previous);
+        Assert(store.Current==changed.Id && store.Read(store.Current).Pictures.Single()==other,"undo sun edit");
         var temp=Path.Combine(root,"temporary.png");
         File.Copy(other,temp);var image=AlbumEntry.From(temp);Assert(image.Valid(),"selected image");
         File.AppendAllText(temp,"changed");Assert(!image.Valid(),"changed image hidden");
         Console.WriteLine("PASS Windows IDs, isolated folder decoration, profiles, changed album, simulated wallpaper and recovery");
+    }
+    static void ReviewPalettes() {
+        var empty=new Picture();
+        var solid=new Picture{Background=0x443024};
+        var fixedPhoto=new Picture{Path=mountain,Static=true};
+        var selected=Profile.Draft(Plan.ForReview(Plan.Initial("create")),null,Path.Combine(app,"Cards"));
+        var original=Profile.Draft(Plan.ForReview(Plan.Initial("classic")),null,Path.Combine(app,"Cards"));
+        var sheet=new Review(selected,solid,solid,new List<Entry>(),null,false,false,false);
+        Assert(!sheet.Replace && !sheet.Sort && sheet.Sample.Source=="system-color" &&
+            sheet.Sample.Resolve(selected.Plan)=="night","solid blue is not a failed wallpaper");
+        Screen(sheet.Window,"review-solid");
+        var fallback=new Review(original,empty,fixedPhoto,new List<Entry>(),null,false,false,false);
+        Assert(!fallback.Replace && fallback.Sample.Source=="fallback" && fallback.Sample.Resolve(original.Plan)=="sunrise" && fallback.ProposedScene=="sun-only",
+            "blocked replacement preserves the sun without claiming the mountain");
+        Screen(fallback.Window,"review-preserved");
+        var refused=new Review(original,empty,fixedPhoto,new List<Entry>(),Array.Empty<Bucket>(),false,false,true,
+            wallBlock:"managed");
+        Assert(!refused.Sort && !refused.Replace && !refused.Icons && refused.ProposedScene=="sun-only",
+            "failed classic replacement is not a file move request");
+        Screen(refused.Window,"review-sun-only");
+        var sunEdit=original.EditDraft();
+        sunEdit.Plan=original.Plan.SunsetDraft();
+        var sunReview=new Review(sunEdit,new Picture{Path=Path.Combine(repo,"Resources","album1.jpg"),Static=true},
+            fixedPhoto,new List<Entry>(),null,false,false,false,kind:EditKind.Sun);
+        Assert(!sunReview.Sort && sunReview.Replace && sunReview.ProposedScene=="mountain-sun" &&
+            (string)JObject.FromObject(sunReview.Receipt)["edit"]=="sun","explicit mountain draft");
+        var before=sunEdit.Plan.Raw.ToString();
+        sunReview.ShowDemo(.5);
+        Assert(sunEdit.Plan.Raw.ToString()==before && !sunReview.Sort,"demo is read-only");
+        Screen(sunReview.Window,"review-half-sunset");
+        var choose=original.EditDraft();
+        var chooser=new Review(choose,empty,empty,new List<Entry>(),null,false,false,false,kind:EditKind.Widgets);
+        void Toggle(string key,bool next) {
+            var box=chooser.Widgets[key];
+            box.IsChecked=next;
+            box.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+        Assert(!chooser.Widgets["photo"].IsEnabled && !chooser.Widgets["milestone"].IsEnabled,"missing sources disabled");
+        Toggle("resume",false);Toggle("water",true);
+        var selectedTools=JObject.FromObject(chooser.Receipt)["visibleTools"].Values<string>().ToArray();
+        Assert(!chooser.Sort && !chooser.Replace && selectedTools.Contains("water") && !selectedTools.Contains("resume") &&
+            original.Plan.NativeWidgets(false).Contains("resume"),"checkboxes update draft only");
+        Screen(chooser.Window,"review-widget-swap");
+        var newColors=original.EditDraft();
+        var restyle=new Review(newColors,empty,empty,new List<Entry>(),null,false,false,false,kind:EditKind.Colors);
+        restyle.ToneChoices.SelectedIndex=1;
+        var receipt=JObject.FromObject(restyle.Receipt);
+        Assert((string)receipt["resolvedTone"]=="night" && (string)receipt["widgetPaletteSource"]=="manual"
+            && (bool)receipt["colorsOnly"] && !(bool)receipt["sort"] && (string)receipt["wallpaper"]=="keep"
+            && original.Plan.Tone=="auto","tone switch updates the draft only");
+        Screen(restyle.Window,"review-night");
+        var input=new Picture{Path=Path.Combine(root,"unreadable.png"),Background=0x443024};
+        Assert(Photos.Inspect(input,false,1440,900).Source=="fallback","invalid photo never borrows system color");
+        var navy=new WriteableBitmap(64,40,96,96,PixelFormats.Bgra32,null);
+        navy.WritePixels(new Int32Rect(0,0,64,40),Enumerable.Repeat(unchecked((int)0xFF243044),64*40).ToArray(),64*4,0);
+        Save(navy,"navy");
+        var actual=new Picture{Path=Path.Combine(output,"navy.png"),Static=false};
+        var adaptive=new Review(selected,actual,actual,new List<Entry>(),null,false,false,false);
+        Assert(adaptive.Sample.HasImage && adaptive.Sample.Tone=="night" && !adaptive.Replace &&
+            adaptive.Sample.Tone==Photos.Inspect(actual,false,1440,900).Tone,"readability is independent of replaceability");
+        Screen(adaptive.Window,"review-blue-photo");
     }
     static void Samples() {
         var p=Profile.Draft(Plan.Read(Plan.Initial("classic")),null,Path.Combine(app,"Cards"));var wall=new Picture{Static=true,Monitor="sample",Path=mountain};
@@ -120,6 +213,7 @@ internal static class WindowsCheck {
         Screen(sweep.Window,"sweep");
         Assert(sweep.Sort&&!sweep.Replace&&!sweep.Icons&&sweep.ClearNames,"sort-only review with no wallpaper or icon edits");
         L.Chinese=true;
+        ReviewPalettes();
         var cn=Draft("Classic");var rows=new[]{new Entry {Name="旅行照片.jpg",Selected=true,Group="images"},
             new Entry{Name="我的项目",Selected=true,Group="projects",Folder=true},new Entry{Name="手记与草稿.docx",Selected=true,Group="documents"},
             new Entry{Name="个人快捷方式.lnk",Group="other"}}.ToList();

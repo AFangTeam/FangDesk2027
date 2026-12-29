@@ -1,6 +1,6 @@
 # FangDesk2027 for Windows
 
-[简体中文](README.zh-CN.md) · [Download ZIP](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.1/FangDesk2027-Windows-0.1.1.zip) · [Release notes and checksum](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.1) · [Agent instructions](../docs/WINDOWS.md) · [Mac app](../README.md)
+[简体中文](README.zh-CN.md) · [Download ZIP](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.2/FangDesk2027-Windows-0.1.2.zip) · [Release notes and checksum](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.2) · [Agent instructions](../docs/WINDOWS.md) · [Mac app](../README.md)
 
 ## Ask your local agent
 
@@ -34,6 +34,20 @@ These are estimates for agent work. The app itself uses no AI tokens. Opening th
 ![Three design paths in the Windows app](../docs/windows-start.png)
 
 </details>
+
+## Bring back the mountains or change a widget
+
+A static picture and the interactive sun are separate. If the original picture cannot be backed up safely, FangDesk leaves the current Windows background in place. Keep the installed desktop and its recovery record.
+
+- **Earlier 0.1.1** — note the prior background and its mode. Set `Assets\Mountain.jpg` from the extracted package as the main Windows background. A manual background change is reversed in Windows. Make room in the upper center, then right-click the tray icon and choose **Refresh layout**. Click the sun or clock to start focus. The sun descends over 25 minutes by default. Click again to pause.
+- **Still missing the sun?** With a default setup, download [Sun](Examples/Sun.json) separately, or use [SunWater](Examples/SunWater.json) to swap **Pick up where I left off** for **A glass of water**. Load one file via **Load agent plan…**. Confirm **Keep the current wallpaper** and **No file moves** in the review. These are new profiles. Wait for any timer to finish. If you have personal goals, local HTML or selected photos, keep the existing profile and work from a copy. The new profile will not inherit photo selections.
+- **New in 0.1.2** — **Bring back mountains and sun…** previews the sunset and lets you enable the sun even if the picture cannot change. **Choose widgets…** lets you check built-in tools while keeping your album, tasks, counts and custom cards. Neither command sorts files. **Switch to previous widgets…** returns to the last profile and keeps the current wallpaper.
+
+## Just change widget colors
+
+For a new blue setup, [download the Night example](Examples/Night.json) and choose **Load agent plan…** in the tray. It keeps the wallpaper and moves no files. On 0.1.1 expect **Your desktop**, **Keep the current wallpaper** and **No file moves**. Cancel the review if it says **AFang’s setup**.
+
+Have personalized cards, goals or a photo selection already? Keep your current profile. On 0.1.1 ask the agent to revise a copy first. A fresh plan does not inherit selected photos. The newer source build adds **Change widget colors…** to the tray and shows what it could read. Individual styles take priority unless you uncheck that option. Use **Switch to previous widgets…** to go back without undoing file moves.
 
 ## Check the move list
 

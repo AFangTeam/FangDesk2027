@@ -249,6 +249,7 @@ struct SkySample {
   var wallpaperReadable: Bool { file.flatMap { NSImage(contentsOf: $0) }?.isValid == true }
   var source: URL?
   var current: Composition?
+  private(set) var widgetPaletteSource = "unavailable"
 
   var covered: Bool { layer?.isOpaque == true }
   #if FD_TEST
@@ -263,7 +264,7 @@ struct SkySample {
     else { return nil }
     return url
   }
-  func refresh(_ plan: DeskPlan, obstacles: [Box]) -> Composition? {
+  func refresh(_ plan: DeskPlan, obstacles: [Box], recoverSun: Bool = false) -> Composition? {
     guard let screen = NSScreen.screens.first else { return nil }
     let mountain = plan.wallpaper == .mountain
     let url =
@@ -273,9 +274,12 @@ struct SkySample {
     let size = screen.frame.size
     source = url
     // This image is only a design reference. macOS owns the actual wallpaper.
-    let original = mountain || url?.lastPathComponent == FocusArt.landscape
+    let original = mountain || FocusArt.isLandscape(url)
     let sampled: SkySample? = original ? nil : url.flatMap { SkySample($0, canvas: size) }
-    DeskTheme.current = DeskTheme.derive(sampled, isMountain: original || plan.version == 1)
+    let classic = plan.mode == .classic && (plan.version == 1 || recoverSun)
+    DeskTheme.current = DeskTheme.derive(sampled, isMountain: original || classic)
+    widgetPaletteSource = original ? "mountain" : classic ? (recoverSun ? "classic" : "legacy-classic")
+      : sampled == nil ? "fallback" : "wallpaper"
     // A one-point, transparent Space anchor keeps placement observable even for folder-only plans.
     // It is never a background, icon, drop target or click surface.
     if layer == nil {
@@ -297,7 +301,7 @@ struct SkySample {
     let guide = Guides.current
     var scene = Composition.build(
       size: size, plan: plan, original: original, sample: sampled,
-      obstacles: obstacles + finder.own, safe: guide.safe)
+      obstacles: obstacles + finder.own, safe: guide.safe, recoverSun: recoverSun)
     if plan.showSky {
       scene = scene.fitting(guide, avoiding: obstacles + finder.own)
     }
@@ -313,7 +317,7 @@ struct SkySample {
       let reserved = obstacles + finder.own + shelfBoxes
       scene = Composition.build(
         size: size, plan: plan, original: original, sample: sampled,
-        obstacles: reserved, safe: guide.safe).fitting(guide, avoiding: reserved)
+        obstacles: reserved, safe: guide.safe, recoverSun: recoverSun).fitting(guide, avoiding: reserved)
     }
     current = scene
     return current

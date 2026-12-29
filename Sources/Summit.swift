@@ -156,8 +156,7 @@ final class Summit: NSView {
     let screen = NSScreen.screens.first
     let matching =
       scene?.ridge
-      ?? (screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }?.lastPathComponent
-        == FocusArt.landscape)
+      ?? FocusArt.isLandscape(screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) })
     let use = matching && abs(b.minX - Ridge.target.minX) < 1 && abs(b.minY - Ridge.target.minY) < 1
     if horizon != use {
       horizon = use

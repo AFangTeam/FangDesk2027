@@ -1,4 +1,4 @@
-# FangDesk2027 · v0.9.1 · setup on the viewer’s Mac
+# FangDesk2027 · v0.9.2 · setup on the viewer’s Mac
 
 **Setting up Windows?** Use the [Windows agent guide](WINDOWS.md) and its dedicated release. The rest of this page applies to macOS.
 
@@ -44,7 +44,7 @@ Each chapter adds only its scope. `folders` uses `classic` for 3–5 real Finder
 
 Use a local agent with file and command access in a macOS 14+ GUI session. The app works offline without model tokens. It needs no Xcode, clone, package manager or administrator access. Tell the viewer it is ad hoc signed and lacks Apple notarization. Stop at system dialogs or failed integrity checks. Never remove quarantine, change system settings directly, scan private directories or grant permissions.
 
-The helpers download `FangDesk-0.9.1-macOS.zip` for v0.9.1. Optional preset cards are also fetched by name and checked against their pinned digests. The app is `~/Applications/FangDesk 0.9.app`. Keep the existing `~/Library/Application Support/FangDesk/Series7/` directory and its recovery journal.
+The helpers download `FangDesk-0.9.2-macOS.zip` for v0.9.2. Optional preset cards are also fetched by name and checked against their pinned digests. The app is `~/Applications/FangDesk 0.9.app`. Keep the existing `~/Library/Application Support/FangDesk/Series7/` directory and its recovery journal.
 
 ## Fetch only the helpers
 

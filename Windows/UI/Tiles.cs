@@ -50,7 +50,7 @@ internal static class Tiles {
         string key=tile.Key;
         var data=profile.State;var plan=profile.Plan;
         var style=plan.Styles[key];
-        var theme=Palette.Make(plan.Tone=="auto"?sample.Tone:plan.Tone,style);
+        var theme=Palette.For(plan,sample,key);
         string ink=theme.Ink,accent=theme.Accent;
         Size(tile.Size,out var w,out var h);
         bool compact=w<200;
@@ -75,6 +75,7 @@ internal static class Tiles {
             p.Text(Chinese?"星期"+"日一二三四五六"[(int)now.DayOfWeek]:now.ToString("dddd",CultureInfo.InvariantCulture),0,13,117,14,"#432A30",true,1);
             p.Text(now.Day.ToString(),0,21,117,55,"#342331",true,1);
             int left=(new DateTime(now.Year+1,1,1)-now.Date).Days;
+            if(theme.Pattern is "plain" or "orbit" or "dots")p.R(3,h-28,111,21,"#B01A3044",8);
             p.Text(T($"距元旦 {left} 天",$"{left} days left"),2,h-24,113,12,"#FFFFFF",true,1);
             p.Text(Chinese?day.ToString("yyyy 年 M 月"):day.ToString("MMMM yyyy",CultureInfo.InvariantCulture),132,13,140,14,ink,true);
             p.Text("‹",266,5,34,23,accent,true,1);p.Text("›",301,5,34,23,accent,true,1);
@@ -100,6 +101,7 @@ internal static class Tiles {
         case "wishes": {
             p.R(0,0,112,h,Paint.Fade(theme.Paper,theme.Back));p.Mountains(0,51,112,113,theme);
             p.Text("2027",0,4,112,31,ink,true,1);p.Text(Title(key),0,43,112,12,ink,true,1);
+            if(theme.Pattern is "plain" or "orbit" or "dots")p.R(6,132,100,23,"#B01A3044",8);
             p.Text(plan.Words[tick.Word%4]+"   ↻",3,135,106,13,"#FFFFFF",true,1);
             for(int i=0;i<3;i++) {
                 double y=14+i*49;int target=(int)plan.Goals[i]["target"],value=data.Goals[i];
@@ -124,10 +126,12 @@ internal static class Tiles {
                 p.Text(now.Year.ToString(),20,7,150,h>200?41:28,ink,false,0,0,"Georgia, Cambria, Segoe UI");
                 p.Text(pct.ToString("0.0")+"%",147,15,176,h>200?27:18,accent,false,2,0,"Georgia, Cambria, Segoe UI");
                 double dh=h>200?16.2:7.55;
+                bool dark=Paint.Dark(theme.Paper);
                 for(int i=0;i<count;i++) {
                     double x=23+(i%31)*9.94,y=(h>200?72:51)+i/31*dh,r=h>200?3:2;
-                    if(i==day-1)p.Ring(x,y,r+2,r+2,theme.Mid,1);
-                    p.Dot(x,y,r,i<day?Paint.Mix(theme.Mid,theme.Fore,i/(double)count):"#3272747D");
+                    if(i==day-1)p.Ring(x,y,r+2,r+2,dark?theme.Accent:theme.Mid,1);
+                    string dot=Paint.Mix(dark?theme.Accent:theme.Mid,dark?theme.Ink:theme.Fore,i/(double)count);
+                    p.Dot(x,y,r,i<day?dot:dark?"#528595A4":"#3272747D");
                 }
                 if(h>200) {
                     p.Mountains(-2,264,348,80,theme);

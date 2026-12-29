@@ -10,7 +10,7 @@ using static FangDesk.L;
 
 namespace FangDesk;
 
-internal sealed class Plan {
+internal sealed partial class Plan {
     internal const string Marks="auto sun moon constellation ripple arc glint flight planet sprig sail aurora meteor fireflies mistbow tide petals trace ink";
     internal const string Tools="calendar hour year photo wishes resume rest water habit palette milestone";
     public JObject Raw;
@@ -42,6 +42,31 @@ internal sealed class Plan {
     internal static JObject Initial(string mode) => new JObject {
         ["mode"]=mode,["scope"]="all",["wallpaper"]=mode=="classic"?"mountain":"keep",["organize"]="review"
     };
+    // Preserve the legacy default only when reopening an already installed profile.
+    internal static Plan ForReview(JObject json) {
+        That(json?["mode"]!=null,T("方案中缺少设计方向。请填写 create、classic 或 gift。",
+            "Missing design direction. Specify create, classic or gift."));
+        return Read(json);
+    }
+    internal Plan EditDraft() {
+        var copy=(JObject)Raw.DeepClone();
+        copy["mode"]=Mode;copy["wallpaper"]="keep";copy["organize"]="later";
+        if(WantsSun && Motif=="auto" && (!IsClassic || Action!="focus"))copy["motif"]="sun";
+        return ForReview(copy);
+    }
+    internal void SetTone(string value) {
+        Tone=Choice(value,"auto coast sunrise night","auto");
+        Raw["tone"]=Tone;
+    }
+    static readonly string[] PaintFields={"paper","ink","accent","pattern"};
+    internal bool HasCustomPaint=>Styles.Properties().Any(w=>PaintFields.Any(k=>w.Value[k]!=null));
+    internal void RestorePaint(JObject original,bool keep) {
+        if(original==null)return;
+        var theme=(JObject)original.DeepClone();
+        if(!keep)foreach(var item in ((JObject)theme["widgets"]).Properties())
+            foreach(var key in PaintFields)((JObject)item.Value).Remove(key);
+        Theme(theme);Raw["theme"]=theme;
+    }
     internal static Plan Read(JObject json) {
         Fields(json,"version mode scope workspace wallpaper organize folders categoryNames tools fill habit milestone cards words goals action target minutes message rehearse motif tone skyLines theme layout language");
         if(json["version"]!=null) Number(json["version"],1,2);

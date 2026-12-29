@@ -1,0 +1,21 @@
+{
+  "language": "zh",
+  "mode": "create",
+  "scope": "all",
+  "wallpaper": "keep",
+  "organize": "later",
+  "tone": "night",
+  "motif": "auto",
+  "action": "focus",
+  "tools": ["calendar", "hour", "wishes", "year"],
+  "fill": [],
+  "theme": {
+    "version": 1,
+    "widgets": {
+      "calendar": {"paper":["#263E5C","#14263D"],"ink":"#F3F8FF","accent":"#9BD9FF","pattern":"orbit","side":"right"},
+      "hour": {"paper":["#1C324D","#172B41"],"ink":"#F1F7FF","accent":"#A1DFFF","pattern":"plain","side":"right"},
+      "wishes": {"paper":["#203B58","#11263E"],"ink":"#F1F7FF","accent":"#94D9F9","pattern":"dots","side":"right"},
+      "year": {"paper":["#E5F1FA","#B8D4E8"],"ink":"#102C47","accent":"#174C6C","pattern":"plain","side":"right"}
+    }
+  }
+}

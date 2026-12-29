@@ -12,7 +12,7 @@
 
 视频语言：中文。
 
-**Windows 预览版** · [下载 Windows 压缩包](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.1/FangDesk2027-Windows-0.1.1.zip) · [开始使用与撤销](Windows/README.zh-CN.md) · [给 Windows Agent 的说明](docs/WINDOWS.md)
+**Windows 预览版** · [下载 Windows 压缩包](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.2/FangDesk2027-Windows-0.1.2.zip) · [开始使用与撤销](Windows/README.zh-CN.md) · [给 Windows Agent 的说明](docs/WINDOWS.md)
 
 > 用 GitHub 上的 AFangTeam/FangDesk2027，帮我配一套适合我的 Windows 桌面。
 

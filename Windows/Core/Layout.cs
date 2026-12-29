@@ -24,7 +24,22 @@ internal sealed class WallpaperSample {
     public int Width=0,Height=0;
     public byte[] Bgra=null;
     public bool Mountain;
-    public string Tone="sunrise";
+    string detected="neutral";
+    internal bool Solid { get; private set; }
+    public bool HasImage => Bgra!=null && !Solid;
+    public string Source => HasImage?(Mountain?"mountain":"wallpaper"):Solid?"system-color":"fallback";
+    public string Tone => Mountain && HasImage?"sunrise":detected;
+    public string Resolve(Plan plan) => plan.Tone!="auto"?plan.Tone:plan.IsClassic && plan.WantsSun?"sunrise":Tone;
+    public string ColorSource(Plan plan) => plan.Tone!="auto"?"manual":plan.IsClassic && plan.WantsSun?"classic":Source;
+    // COLORREF is 0x00BBGGRR. Only accept a color from a successful native query.
+    internal static WallpaperSample FromColor(uint value) {
+        var sample=new WallpaperSample {Solid=true, Width=1, Height=1,
+            Bgra=new byte[]{(byte)(value>>16),(byte)(value>>8),(byte)value,255}};
+        sample.Analyze();return sample;
+    }
+    public string Background => Solid?$"#{Bgra[2]:X2}{Bgra[1]:X2}{Bgra[0]:X2}":"#46505C";
+    // Normalized mean hue, held in memory only. Weak chroma keeps a restrained preset.
+    internal double[] Tint { get; private set; }
     public string Scene="plain";
     public double Light(double x,double y) {
         if(Bgra==null)return .28;
@@ -34,19 +49,26 @@ internal sealed class WallpaperSample {
     int Index(double x,double y)=>4*(Math.Max(0,Math.Min((int)(y*Height),Height-1))*Width+Math.Max(0,Math.Min((int)(x*Width),Width-1)));
     public void Analyze() {
         if(Bgra==null||Mountain)return;
-        double light=0,blue=0,green=0,warm=0,waves=0,petals=0,detail=0;
+        double light=0,blue=0,green=0,warm=0,waves=0,petals=0,detail=0,redSum=0,greenSum=0,blueSum=0;
         int n=0;
         for(int y=1;y<26;y++)for(int x=1;x<41;x++) {
             double u=x/41d,v=y/26d;
             var k=Index(u,v);int b=Bgra[k],g=Bgra[k+1],r=Bgra[k+2];
             n++;light+=Light(u,v);detail+=Math.Abs(Light(u,v)-Light(u+.012,v));
-            if(b>r+15 && g>r+4) blue++;
-            if(g>r+5 && g>b+4)green++;
-            if(r>b+22)warm++;
+            redSum+=r;greenSum+=g;blueSum+=b;
+            if(b>r+15 && b>=g-8)blue++;
+            else if(g>r+5 && g>b+4)green++;
+            else if(r>b+22 && r>=g)warm++;
             if(v>.51 && b>r+14 && g>r+10)waves++;
             if(r>g+21 && b>g+3 && r>160)petals++;
         }
-        Tone=light/n<.36?"night":green>n*.09?"grove":blue>warm?"coast":"sunrise";
+        double low=Math.Min(redSum,Math.Min(greenSum,blueSum));
+        double span=Math.Max(redSum,Math.Max(greenSum,blueSum))-low;
+        Tint=span<n*12?null:new[]{(redSum-low)/span,(greenSum-low)/span,(blueSum-low)/span};
+        // A low-chroma or unknown picture is not evidence of a sunrise.
+        detected=light/n<.36?"night":
+            blue>n*.08 && blue>=green && blue>=warm?"coast":
+            green>n*.08 && green>=warm?"grove":warm>n*.08?"sunrise":"neutral";
         Scene=detail/n>.126?"busy":green>n*.11?"grove":light/n<.32?"night":
               petals>n*.17?"bloom":waves>n*.23?"water":blue>n*.27?"sky":warm>n*.45?"warm":"plain";
     }
@@ -61,7 +83,7 @@ internal sealed class WallpaperSample {
     }
     public string Pick(Plan p) {
         if(p.Motif!="auto")return p.Motif;
-        if(Mountain)return "sun";
+        if(Mountain || p.WantsSun)return "sun";
         return Scene switch {
             "night"=>p.Action=="focus"?"aurora":"meteor","grove"=>"fireflies",
             "bloom"=>"petals","water"=>"tide","sky"=>"flight","warm"=>"sun",
@@ -120,9 +142,13 @@ internal sealed class Layout {
             Clock=list.OrderBy(t=>t.score).First().b;
             BrightTime=sky.At(Clock,W,H,out _)<.54;Taken.Add(Clock);
         }
-        if(!Clock.Shown)return;
+        // Keep the interaction when a center icon blocks just the clock. A real sun
+        // may shrink or move to clear space, but never report a different symbol as a sun.
         var desired=Mark;
-        foreach(var mark in new[]{desired,"glint"}.Distinct()) {
+        if(!Clock.Shown && !p.WantsSun){Mark="none";return;}
+        var attempts=p.WantsSun?new[]{("sun",1d),("sun",.78),("sun",.55)}:
+            new[]{desired,"glint"}.Distinct().Select(m=>(m,1d)).ToArray();
+        foreach(var (mark,scale) in attempts) {
             bool small=mark=="glint",orb=mark=="sun"||mark=="moon"||mark=="planet"||mark=="ripple";
             bool wide=mark=="aurora"||mark=="tide"||mark=="fireflies"||mark=="flight";
             double w=(small?108:orb?244:wide?480:366)*k, h=(small?74:orb?207:wide?158:138)*k;
@@ -132,12 +158,13 @@ internal sealed class Layout {
             }else if(mark=="tide"||mark=="ripple"||mark=="sail")ty=H*.605;
             else if(mark=="aurora" || mark=="fireflies"|| mark=="flight") {tx=W*.565;ty=H*.362;}
             else if(p.HasArt){tx=W*.372;ty=H*.41;}
+            w*=scale;h*=scale;
             var candidates=new List<(Box b,double score)>();
             for(int x=-5;x<=5;x++)for(int y=-4;y<=5;y++) {
                 var box=new Box(tx-w/2+x*W*.04,ty-h/2+y*H*.035,w,h);
                 if(box.X<W*.192 || box.Right>W*.808 || box.Bottom>H*.745 || !Fits(box,4))continue;
                 sky.At(box,W,H,out double texture);
-                if(texture>.15 && !small && !sky.Mountain && p.Motif=="auto")continue;
+                if(texture>.15 && !small && !sky.Mountain && !p.WantsSun && p.Motif=="auto")continue;
                 double penalty=Math.Abs(x)*.013+Math.Abs(y)*.022+(sky.Mountain?0:.9*texture);
                 candidates.Add((box,penalty));
             }
@@ -148,18 +175,11 @@ internal sealed class Layout {
         Mark="none";
     }
     void PositionCards(Plan plan,double k,bool hasPhotos) {
-        var omit=plan.Raw["layout"]?["omit"]?.Values<string>().ToArray()??Array.Empty<string>();
         double edge=Math.Max(12,16*k),gap=Math.Max(9,14*k);
         double full=Math.Min(Math.Round(344*k),Math.Floor(W*.247));
         double half=(full-gap)/2;
         if(half<75)return;
-        var keys=plan.ToolOrder();
-        if(plan.IsClassic && plan.Cards.Count==0 && plan.Scope=="all" && plan.Raw["tools"]==null)
-            keys=new[]{"calendar","hour","wishes", "year",hasPhotos?"photo":"resume"};
-        if(!hasPhotos && keys.Contains("photo") && !keys.Contains("resume") && plan.Fill.Length==0)
-            keys=keys.Select(s=>s=="photo"?"resume":s).ToArray();
-        foreach(var key in keys) {
-            if(omit.Contains(key) || key=="photo"&&!hasPhotos || key=="milestone" && plan.Raw["milestone"]==null)continue;
+        foreach(var key in plan.WidgetOrder(hasPhotos)) {
             var style=plan.Styles[key];
             var card=plan.Cards.Find(t=>t.File==key);
             string size=card?.Size??(string)style?["size"]??(key=="year"?"4x4":"2x1");

@@ -99,6 +99,7 @@ import WebKit
           exit(0)
         }
         let bg = NSImage(contentsOf: resource("simon-berger-twukN12EN7c-unsplash", "jpg"))!
+        try checkWallpaperPalette(dest)
         try renderSet(dest, bg)
         func test(_ name: String, _ pass: Bool) {
           print(pass ? "PASS" : "FAIL", name)

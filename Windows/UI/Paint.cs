@@ -6,30 +6,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Newtonsoft.Json.Linq;
 
 namespace FangDesk;
-
-internal sealed class Palette {
-    internal string Paper,Wash,Ink,Accent,Sun,Back,Mid,Fore,Pattern="ridges";
-    public Palette(string paper,string wash,string ink,string accent,string sun,string back,string mid,string fore) {
-        Paper=paper;Wash=wash;Ink=ink;Accent=accent;Sun=sun;Back=back;Mid=mid;Fore=fore;
-    }
-    public static Palette Make(string tone,JToken style=null) {
-        var p=tone switch {
-            "night"=>new Palette("#243652","#141F33","#FFF6DB","#F2BD85","#DBEAFF","#587895","#345270","#142842"),
-            "coast"=>new Palette("#FBFFFE","#CBE7EC","#173D54","#21748A","#FFE39B","#8DC1C8","#4A98A6","#1E5379"),
-            "grove"=>new Palette("#FFFDF0","#DDE9D1","#193F39","#366F58","#FFE299","#9EBA92","#528C7B","#284A43"),
-            _=>new Palette("#FFFCF5","#FAE7CD","#392526","#9E4B24","#FFF0BE","#F2A764","#DB6F51","#68334E")
-        };
-        if(style!=null) {
-            p.Paper=(string)style["paper"]?[0]??p.Paper;p.Wash=(string)style["paper"]?[1]??p.Wash;
-            p.Ink=(string)style["ink"]??p.Ink;p.Accent=(string)style["accent"]??p.Accent;
-            p.Pattern=(string)style["pattern"]??p.Pattern;
-        }
-        return p;
-    }
-}
 
 // All desktop elements draw at logical dimensions. WPF handles display scaling.
 internal sealed class Paint {
@@ -45,6 +23,10 @@ internal sealed class Paint {
         return brush;
     }
     public static LinearGradientBrush Fade(string a,string b,double angle=90)=>new LinearGradientBrush(ColorOf(a),ColorOf(b),angle);
+    public static bool Dark(string hex) {
+        var color=ColorOf(hex);
+        return .21*color.R+.72*color.G+.07*color.B < 130;
+    }
     public static string Mix(string a,string b,double t) {
         var c=ColorOf(a);var d=ColorOf(b);
         return $"#{(byte)(c.R+(d.R-c.R)*t):X2}{(byte)(c.G+(d.G-c.G)*t):X2}{(byte)(c.B+(d.B-c.B)*t):X2}";
@@ -102,7 +84,7 @@ internal sealed class Paint {
             }
         }else{
             if(sun) {
-                Halo(x+w*.694,y+h*.43,h*.52,"#B6FFF6C6");
+                Halo(x+w*.694,y+h*.43,h*.52,theme.Sun=="#FFF0BE"?"#B6FFF6C6":"#B6"+theme.Sun.Substring(1));
                 Dot(x+w*.694,y+h*.43,Math.Min(w*.21,h*.245),Fade("#FFFFEE",theme.Sun));
             }
             var cols=new[]{theme.Back,Mix(theme.Back,theme.Mid,.49),theme.Mid,Mix(theme.Mid,theme.Fore,.54),theme.Fore};

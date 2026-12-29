@@ -23,7 +23,7 @@ internal sealed class ReviewRow:INotifyPropertyChanged {
     public event PropertyChangedEventHandler PropertyChanged;
 }
 
-internal sealed class Review {
+internal sealed partial class Review {
     public Window Window;
     public bool Sort,Replace,Icons;
     public List<AlbumEntry> Pictures=new List<AlbumEntry>();
@@ -42,14 +42,33 @@ internal sealed class Review {
     Picture seen;
     readonly bool sweep;
     readonly Icons existing;
-    readonly bool isMountain;
+    readonly bool isMountain,colorsOnly,requestedMountain;
+    TextBlock paletteNote;
+    internal ComboBox ToneChoices;
+    internal WallpaperSample Sample { get; private set; }
+    internal Action OnChange;
+    internal object Receipt => new {
+        mode=profile.Plan.Mode, colorsOnly, edit=edit.ToString().ToLowerInvariant(),
+        requestedWallpaper=profile.Plan.Wall, wallpaper=Replace?profile.Plan.Wall:"keep",
+        scene=ProposedScene, motif=Proposed.Art.Shown?Proposed.Mark:"none",
+        visibleTools=Proposed.Tiles.Where(t=>!profile.Html.ContainsKey(t.Key)).Select(t=>t.Key).ToArray(),
+        sort=Sort, selected=Sort?entries.Count(e=>e.Eligible && e.Selected):0,
+        wallpaperReadable=Sample.HasImage,wallpaperSource=Sample.Source,
+        widgetPaletteSource=Sample.ColorSource(profile.Plan),resolvedTone=Sample.Resolve(profile.Plan),
+        customPaint=profile.Plan.HasCustomPaint
+    };
     readonly System.Windows.Threading.DispatcherTimer changed=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromMilliseconds(200)};
-    internal Review(Profile draft,Picture previous,Picture desired,List<Entry> items,Bucket[] buckets,bool cloud,bool auto,bool canSort,string reason=null,bool sweep=false,Icons existing=null,bool reuse=false,bool currentMountain=false) {
-        this.sweep=sweep;this.existing=existing;this.isMountain=currentMountain;
+    internal Review(Profile draft,Picture previous,Picture desired,List<Entry> items,Bucket[] buckets,bool cloud,bool auto,bool canSort,string reason=null,bool sweep=false,Icons existing=null,bool reuse=false,bool currentMountain=false,EditKind kind=EditKind.Setup,bool pickedMountain=false,string wallBlock=null,Action openOriginal=null) {
+        this.sweep=sweep;this.existing=existing;this.isMountain=currentMountain;edit=kind;colorsOnly=kind==EditKind.Colors;
+        bool widgetsOnly=edit==EditKind.Widgets,sceneOnly=edit==EditKind.Sun;
         entries=items;bins=buckets;profile=draft;seen=previous;Requested=desired;
         var p=draft.Plan;
-        Sort=(sweep||p.Organize) && canSort;
-        Replace=!sweep && p.Sky && p.Wall!="keep" && previous.Static && desired.Path!=null;
+        requestedMountain=p.Wall=="mountain" || (p.Wall=="pick" && pickedMountain);
+        bool already=requestedMountain && currentMountain;
+        bool wantsWall=!sweep && p.Sky && p.Wall!="keep" && !already;
+        Replace=wantsWall && previous.Static && wallBlock==null && desired.Path!=null;
+        bool blocked=wantsWall&&!Replace;
+        Sort=kind==EditKind.Setup && (sweep||p.Organize) && canSort && !blocked;
         Icons=!reuse && !cloud && Sort;
         Window=Shell("FangDesk2027",976,sweep?680:785);
         Window.MinWidth=Math.Min(710,ScreenInfo.Work.W-20);
@@ -60,31 +79,69 @@ internal sealed class Review {
         DockPanel.SetDock(controls,Dock.Bottom);root.Children.Add(controls);
         var buttons=Row();DockPanel.SetDock(buttons,Dock.Right);controls.Children.Add(buttons);
         Pair(buttons,Button(T("取消","Cancel"),()=>Window.DialogResult=false));
-        apply=Button(T("应用到桌面","Apply to desktop"),()=> {list?.CommitEdit();Window.DialogResult=true;},true);
+        apply=Button(widgetsOnly?T("应用组件","Apply widgets"):colorsOnly?T("应用配色","Apply colors"):T("应用到桌面","Apply to desktop"),()=> {list?.CommitEdit();Window.DialogResult=true;},true);
         Pair(buttons,apply);
         stats=Text("",13,Gray);controls.Children.Add(stats);
         var stack=new StackPanel();
         root.Children.Add(new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        stack.Children.Add(Text(sweep?T("把新增文件放回常用分类","Review new files"):T("先看看你的新桌面","Review your desktop"),23,Ink,true));
-        stack.Children.Add(Text(sweep?T("只整理本次勾选的项目，保留原有的壁纸、组件和文件夹位置。","Only checked items move. Keep the current wallpaper, widgets and folder positions."):
+        stack.Children.Add(Text(sceneOnly?T("找回山景和太阳","Bring back mountains and sun"):widgetsOnly?T("更换组件","Choose widgets"):colorsOnly?T("只改组件配色","Change widget colors"):sweep?T("把新增文件放回常用分类","Review new files"):T("先看看你的新桌面","Review your desktop"),23,Ink,true));
+        stack.Children.Add(Text(sceneOnly?T("保留现有卡片和文件。壁纸互动将设为太阳专注。","Keep cards and files. Set the wallpaper interaction to sun focus."):
+            widgetsOnly?T("保留壁纸、互动、相册和卡片数据。可从托盘切回上一套。","Keep the wallpaper, action, album and data. Switch back from the tray."):
+            sweep?T("只整理本次勾选的项目，保留原有的壁纸、组件和文件夹位置。","Only checked items move. Keep the current wallpaper, widgets and folder positions."):
             T("这是布局预览。系统图标和个性卡片以实际显示为准。","Layout preview. Explorer positions and personal HTML cards may differ."),13,Gray,false,3));
         var columns=new Grid{Margin=new Thickness(0,14,0,13)};
         columns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.14,GridUnitType.Star)});
         columns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         stack.Children.Add(columns);
         preview=new Image{Stretch=Stretch.Uniform,MaxHeight=sweep?148:compact?179:252,VerticalAlignment=VerticalAlignment.Top};
-        RenderOptions.SetBitmapScalingMode(preview,BitmapScalingMode.HighQuality);columns.Children.Add(preview);
+        RenderOptions.SetBitmapScalingMode(preview,BitmapScalingMode.HighQuality);
+        var picturePanel=new StackPanel();
+        picturePanel.Children.Add(preview);columns.Children.Add(picturePanel);
+        if(!sweep && !widgetsOnly && !colorsOnly && p.WantsSun && p.Action=="focus")AddSunDemo(picturePanel);
         var choices=new StackPanel{Margin=new Thickness(23,0,4,0)};
         Grid.SetColumn(choices,1);columns.Children.Add(choices);
-        choices.Children.Add(Text(sweep?T("沿用原分类","Keep your categories"):p.IsClassic?T("阿方同款","AFang’s setup"):p.Mode=="gift"?T("为你定制","Made for you"):T("你的桌面","Your desktop"),18,Teal,true));
+        choices.Children.Add(Text(widgetsOnly?T("内置组件","Built-in widgets"):sceneOnly?T("阿方山景 · 太阳专注","Mountains · Sun focus"):colorsOnly?T("沿用现有组件","Keep your widgets"):sweep?T("沿用原分类","Keep your categories"):p.IsClassic?T("阿方同款","AFang’s setup"):p.Mode=="gift"?T("为你定制","Made for you"):T("改造我的桌面","Adapt my desktop"),18,Teal,true));
         CheckBox Add(string title,bool value,bool enabled,Action<bool> action) {
             var check=new CheckBox{Content=Text(title,14,Ink,true),Margin=new Thickness(0,10,0,0),IsChecked=value,IsEnabled=enabled,VerticalContentAlignment=VerticalAlignment.Center};
             check.Click+=(_,__)=>{action(check.IsChecked==true);Update();Render();};choices.Children.Add(check);return check;
         }
-        if(!sweep && p.Sky && p.Wall!="keep") {
-            changeWall=Add(T("替换主屏壁纸并备份原图","Back up and replace the main wallpaper"),Replace,Replace,v=>Replace=v);
-            if(!Replace)choices.Children.Add(Text(T("当前壁纸无法安全还原，将保留原样。","The current wallpaper cannot be restored safely. It will stay in place."),13,"#97511F",false,4));
-        }else if(!sweep)choices.Children.Add(Text(T("保留当前壁纸","Keep the current wallpaper"),14,Gray,false,6));
+        if(wantsWall && !blocked) {
+            changeWall=Add(T("替换主屏壁纸并备份原图","Back up and replace the main wallpaper"),true,true,v=>Replace=v);
+        }else if(blocked) {
+            choices.Children.Add(Text(T("保留原壁纸","Original wallpaper stays"),15,"#97511F",true,6));
+            choices.Children.Add(Text(WallpaperPolicy.Reason(wallBlock??previous.Blocked),13,"#97511F",false,4));
+            if(requestedMountain) {
+                choices.Children.Add(Text(T("可先启用太阳。要换山景，请记下原背景，在系统里把 Mountain.jpg 设为主屏背景，再从托盘重新检测位置。",
+                    "The sun works on its own. Note the old background, set Mountain.jpg on the primary screen in Windows, then refresh the layout."),13,Gray,false,5));
+                if(openOriginal!=null) {
+                    var show=Button(T("打开山景所在文件夹","Show original picture"),openOriginal);
+                    show.HorizontalAlignment=HorizontalAlignment.Left;show.Margin=new Thickness(0,9,0,0);choices.Children.Add(show);
+                }
+            }
+            if(canSort && p.Organize)choices.Children.Add(Text(T("本次默认不移动文件。","No file moves by default this time."),13,Teal,true,7));
+        }else if(!sweep)choices.Children.Add(Text(already?T("山景已在主屏，无需再次替换。","Mountains already detected on the primary display."):
+            T("保留当前壁纸","Keep the current wallpaper"),14,Gray,false,6));
+        if(widgetsOnly)AddWidgets(choices);
+        if(!sweep && p.Widgets && !widgetsOnly && !sceneOnly) {
+            paletteNote=Text("",13,Gray,false,6);choices.Children.Add(paletteNote);
+            var tones=new[]{"auto","night","coast","sunrise"};
+            ToneChoices=new ComboBox {
+                ItemsSource=new[]{p.IsClassic && p.WantsSun?T("同款默认 · 暖阳","Classic · Sunrise"):T("跟随壁纸","Match wallpaper"),
+                    T("深蓝","Night blue"),T("海岸","Coast"),T("暖阳","Sunrise")},
+                SelectedIndex=Array.IndexOf(tones,p.Tone),MinHeight=27,FontSize=14,Margin=new Thickness(0,6,0,0)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(ToneChoices,T("组件配色","Widget colors"));
+            ToneChoices.SelectionChanged+=(_,__)=> {
+                if(ToneChoices.SelectedIndex<0)return;
+                p.SetTone(tones[ToneChoices.SelectedIndex]);Render();
+            };
+            choices.Children.Add(ToneChoices);
+            if(p.HasCustomPaint) {
+                var original=(Newtonsoft.Json.Linq.JObject)p.Raw["theme"].DeepClone();
+                Add(T("保留单卡自定义配色和图案","Keep individual colors and patterns"),true,true,
+                    keep=>p.RestorePaint(original,keep));
+            }
+        }
         if(sweep||p.Organize) {
             if(!sweep)sortFiles=Add(T("整理勾选的文件和文件夹","Move checked files and folders"),Sort,canSort,v=>Sort=v);
             if(!canSort)choices.Children.Add(Text(reason??T("未能访问本地桌面，跳过整理。","Desktop unavailable. Sorting is off."),13,"#9E4725",false,5));
@@ -154,7 +211,7 @@ internal sealed class Review {
             stack.Children.Add(Text(T("公共桌面和系统图标始终留在原处。","Public Desktop items and system icons stay in place."),12,Gray,false,4));
         }
         changed.Tick+=(_,__)=>{changed.Stop();if(Window.IsVisible)Render();};
-        Window.Closed+=(_,__)=>changed.Stop();
+        Window.Closed+=(_,__)=>{changed.Stop();StopDemo();frame=null;};
         Window.PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Escape)Window.Close();};
         Update();Render();
     }
@@ -194,6 +251,7 @@ internal sealed class Review {
     }
     void Render() {
         changed.Stop();
+        StopDemo();
         var picture=Replace?Requested:seen;
         int w=existing==null?1440:(int)Math.Min(1920,ScreenInfo.W);
         int h=existing==null?810:(int)Math.Max(320,w*ScreenInfo.H/ScreenInfo.W);
@@ -208,10 +266,28 @@ internal sealed class Review {
             foreach(var r in existing.Other.Concat(existing.Local.Where(i=>!ignore.Contains(i.Key)).Select(i=>i.Value)))
                 areas.Add(new Box(r.X*k,r.Y*k,r.W*k,r.H*k));
         }
-        var selected=(sweep?profile.Album:Pictures).FirstOrDefault(a=>a.Valid());
+        var selected=(sweep||edit!=EditKind.Setup?profile.Album:Pictures).FirstOrDefault(a=>a.Valid());
         var photo=selected==null?null:Photos.Decode(selected.Path,420);
         preview.Source=Preview.Image(w,h,profile,picture,Sort?bins.Select(b=>b.Name).ToArray():null,null,areas,photo,work,
-            Replace?profile.Plan.Wall=="mountain":isMountain);
+            Replace?requestedMountain:isMountain,observed:value=>Sample=value,review:(layout,render)=>{Proposed=layout;frame=render;});
+        if(paletteNote!=null) {
+            var plan=profile.Plan;
+            string origin=Sample.Source switch {
+                "fallback"=>T("未读取到壁纸，灰底仅为示意。","No readable wallpaper. Gray is a placeholder."),
+                "system-color"=>T("已读取系统背景色。","Using the system background color."),
+                "mountain"=>T("已识别阿方山景。","AFang’s mountains detected."),
+                _=>T("已读取壁纸。","Wallpaper sampled.")
+            };
+            string color=Sample.Resolve(plan) switch {
+                "coast"=>T("海岸","Coast"),"night"=>T("深蓝","Night blue"),"grove"=>T("林绿","Grove"),
+                "sunrise"=>T("暖阳","Sunrise"),_=>T("中性灰蓝","Neutral blue-gray")
+            };
+            bool matched=plan.Mode=="create" && plan.Tone=="auto" && Sample.Tint!=null && !Sample.Mountain;
+            paletteNote.Text=origin+"  "+(matched?T("按画面取色","Matched to the background"):T("基础配色 · ","Base palette · ")+color)
+                +(plan.HasCustomPaint?T(" · 单卡设置优先"," · Individual styles take priority"):"");
+        }
+        ShowPlacement();
+        OnChange?.Invoke();
     }
     void Update() {
         if(bulk)return;
@@ -222,6 +298,6 @@ internal sealed class Review {
         stats.Text=Sort?T($"移入 {n} 项  ·  保留 {entries.Count-n} 项",$"Move {n}  ·  Leave {entries.Count-n}"):
             T("不移动文件","No file moves");
         if(Pictures.Count>0)stats.Text+=T($"  ·  展示 {Pictures.Count} 张照片",$"  ·  Show {Pictures.Count} photos");
-        apply.IsEnabled=sweep?n>0:Sort||profile.Plan.Sky||profile.Plan.Widgets;
+        if(edit==EditKind.Setup || colorsOnly)apply.IsEnabled=sweep?n>0:Sort||profile.Plan.Sky||profile.Plan.Widgets;
     }
 }

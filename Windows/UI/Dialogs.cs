@@ -18,9 +18,9 @@ internal static class UI {
     public static TextBlock Text(string value,double size=14,string color=Ink,bool strong=false,double gap=0) =>
         new TextBlock {Text=value,FontSize=size,Foreground=Paint.B(color),FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
             TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,gap,0,0),VerticalAlignment=VerticalAlignment.Center};
-    public static Button Button(string value,Action action,bool primary=false,double minWidth=84) {
+    public static Button Button(string value,Action action,bool primary=false,double minWidth=84,Brush idle=null) {
         var button=new Button {Content=value,MinWidth=minWidth,MinHeight=36,Padding=new Thickness(15,7,15,7),
-            FontSize=14,FontWeight=FontWeights.SemiBold,Background=Paint.B(primary?Teal:"#ECEFEA"),
+            FontSize=14,FontWeight=FontWeights.SemiBold,Background=idle??Paint.B(primary?Teal:"#ECEFEA"),
             Foreground=Paint.B(primary?"#FFFFFF":Ink),BorderThickness=new Thickness(0),Cursor=Cursors.Hand,
             HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
         var chrome=new FrameworkElementFactory(typeof(Border));
@@ -33,7 +33,7 @@ internal static class UI {
         chrome.AppendChild(content);
         button.Template=new ControlTemplate(typeof(Button)){VisualTree=chrome};
         button.MouseEnter+=(_,__)=>button.Background=Paint.B(primary?"#227767":"#DBE8DE");
-        button.MouseLeave+=(_,__)=>button.Background=Paint.B(primary?Teal:"#ECEFEA");
+        button.MouseLeave+=(_,__)=>button.Background=idle??Paint.B(primary?Teal:"#ECEFEA");
         button.Click+=(_,__)=>action();
         return button;
     }
@@ -87,12 +87,11 @@ internal static class UI {
         var stack=new StackPanel{Margin=new Thickness(31,25,31,20)};
         win.Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=stack};
         stack.Children.Add(Text("FANGDESK   /   2027",12,Teal,true));
-        stack.Children.Add(Text(wall?T("想从哪张壁纸开始？","Choose a wallpaper"):T("这张桌面，想交给谁设计？","Who should design your desktop?"),24,Ink,true,8));
-        stack.Children.Add(Text(wall?T("色彩和留白交给 FangDesk。","Colors and spacing adapt to the picture."):
+        stack.Children.Add(Text(wall?T("改造我的桌面 · 选择壁纸","Adapt my desktop · Wallpaper"):T("这张桌面，想交给谁设计？","Who should design your desktop?"),24,Ink,true,8));
+        stack.Children.Add(Text(wall?T("预览时会标明配色来源，也可以手动换色。","Check the color source or choose another palette in the preview."):
             T("先选方向。文件和壁纸要等你核对后才会改变。","Review the wallpaper and any real file moves before applying."),14,Gray,false,8));
         void Add(string id,string label,string subtitle) {
-            var b=Button(label,()=>{select(id);win.DialogResult=true;});
-            b.Background=Brushes.White;
+            var b=Button(label,()=>{select(id);win.DialogResult=true;},idle:Brushes.White);
             b.Margin=new Thickness(0,13,0,0);
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var row=new DockPanel {Margin=new Thickness(0,4,0,4),Width=Math.Max(250,win.Width-126)};

@@ -1,6 +1,6 @@
 # FangDesk2027 · Windows 预览版
 
-[English](README.md) · [下载 ZIP](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.1/FangDesk2027-Windows-0.1.1.zip) · [版本说明与校验值](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.1) · [给 Agent 的说明](../docs/WINDOWS.md) · [Mac 版](../README.zh-CN.md)
+[English](README.md) · [下载 ZIP](https://github.com/AFangTeam/FangDesk2027/releases/download/windows-v0.1.2/FangDesk2027-Windows-0.1.2.zip) · [版本说明与校验值](https://github.com/AFangTeam/FangDesk2027/releases/tag/windows-v0.1.2) · [给 Agent 的说明](../docs/WINDOWS.md) · [Mac 版](../README.zh-CN.md)
 
 ## 把这句话交给你的 Agent
 
@@ -34,6 +34,20 @@
 ![Windows 版开始界面](../docs/windows-start-zh.png)
 
 </details>
+
+### 已有两侧卡片，想找回视频里的山景和太阳
+
+山景照片和太阳互动分开运行。预览提示无法安全还原时，程序会保留系统当前壁纸。无需重装，也不用还原或重新整理文件。
+
+- **旧版 0.1.1**　先记下原来的壁纸和背景模式。右键解压目录里的 `Assets\Mountain.jpg`，选「设置为桌面背景」，多屏请选主屏。手动换的背景也要在 Windows 里换回。给中上方留些空位，右键任务栏托盘里的 FangDesk，点「重新检测位置」。点太阳或时钟开始专注，默认 25 分钟内太阳逐渐下沉，再点可暂停。
+- **仍然没有太阳**　使用默认设置时，可另存[同款太阳](Examples/Sun.json)，从托盘点「载入 Agent 方案…」。要把「上次做到哪」换成「今天喝水了吗」，可直接选[喝水示例](Examples/SunWater.json)。只选一份，核对「保留当前壁纸」和「不移动文件」再决定是否应用。它们会新建一套组件。已有个人目标、相册或定制卡片时请先保留现有方案，用副本预览。切换会结束当前计时，新方案不会继承已选照片。
+- **0.1.2 新增**　托盘的「找回山景和太阳…」只处理背景和太阳专注，可预演日落。若无法备份，仍可单独启用太阳。「更换组件…」可勾选内置卡片，保留相册、任务、计数和自定义卡片。两项均不整理文件。用「切换到上一套组件…」回退最近一次方案，壁纸保持不变。
+
+### 只想换组件颜色
+
+第一次使用时，可以把[深蓝示例](Examples/Night.json)另存到电脑上，从托盘选择 **载入 Agent 方案…**。0.1.1 的预览应显示 **你的桌面**、**保留当前壁纸** 和 **不移动文件**。如果还写着「阿方同款」，先取消。
+
+已经有自己的目标、卡片或相册时，请保留现有方案。0.1.1 可让 Agent 先改一份副本，新方案不会自动显示上一套选过的照片。0.1.2 增加了托盘的 **只改组件配色…**，预览会标明取色来源。单卡设置默认优先，想让它们一起换色时再取消勾选。需要切回去时，选 **切换到上一套组件…**，文件和壁纸会留在原处。
 
 ### 看一遍清单，再决定
 

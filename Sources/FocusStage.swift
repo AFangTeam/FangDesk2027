@@ -271,7 +271,7 @@ struct FocusSession {
     CATransaction.setDisableActions(true)
     darkening.frame = dusk.bounds
     CATransaction.commit()
-    let panorama = summit.scene?.ridge ?? (sky.source?.lastPathComponent == FocusArt.landscape)
+    let panorama = summit.scene?.ridge ?? FocusArt.isLandscape(sky.source)
     sun.frame = Self.placement(in: bounds, panorama: panorama, scene: summit.scene)
     let size = controls.fittingSize
     controls.frame = Box(

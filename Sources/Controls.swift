@@ -114,6 +114,11 @@ extension Mountain {
       m.row(L10n.text("阿方山景…"), "photo", on: plan.wallpaper == .mountain) { [weak self] in
         self?.chooseWallpaper(.mountain)
       }
+      if nativeState.retainedMountainRequest {
+        m.row(L10n.text("在访达中显示山景原图"), "folder") {
+          NSWorkspace.shared.activateFileViewerSelecting([resource("simon-berger-twukN12EN7c-unsplash", "jpg")])
+        }
+      }
       let restoring = Organizer.exists(pictureChange.ledger)
       m.row(restoring ? L10n.text("恢复原系统壁纸…") : L10n.text("保留当前系统壁纸"), "photo.on.rectangle", on: plan.wallpaper == .keep) {
         [weak self] in

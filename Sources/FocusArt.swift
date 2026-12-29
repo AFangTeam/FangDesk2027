@@ -4,6 +4,18 @@ import AppKit
 /// change the wallpaper preference or touch any of the other applications.
 @MainActor enum FocusArt {
   static let landscape = "simon-berger-twukN12EN7c-unsplash.jpg"
+  // A name is not an identity. A copy kept by the wallpaper journal can also have a new name.
+  static func isLandscape(_ url: URL?) -> Bool {
+    guard let url, url.isFileURL, (url.host ?? "").isEmpty || url.host == "localhost",
+      let builtIn = Bundle.main.url(forResource: landscape, withExtension: nil)
+    else { return false }
+    if url.standardizedFileURL == builtIn.standardizedFileURL { return true }
+    guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+      info.isRegularFile == true, info.isSymbolicLink != true, let bytes = info.fileSize,
+      bytes == (try? builtIn.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+    else { return false }
+    return FileManager.default.contentsEqual(atPath: url.path, andPath: builtIn.path)
+  }
   static func fit(_ canvas: Box) -> (Double, Pt) {
     let scale = max(canvas.width / 1920, canvas.height / 1080)
     return (scale, Pt(x: canvas.midX - 960 * scale, y: canvas.midY - 540 * scale))

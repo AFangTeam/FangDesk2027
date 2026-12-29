@@ -106,5 +106,5 @@ internal static class Disk {
         }
         if(File.Exists(path)) File.Replace(tmp,path,null); else File.Move(tmp,path);
     }
-    internal static string Version => "0.1.0";
+    internal static string Version => "0.1.2";
 }

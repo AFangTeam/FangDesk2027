@@ -53,6 +53,10 @@ internal sealed class Profile {
     public Dictionary<string,string> Html=new Dictionary<string,string>();
     public List<AlbumEntry> Album=new List<AlbumEntry>();
     public List<string> Pictures=>Album.Where(a=>a.Valid()).Select(a=>a.Path).ToList();
+    internal Profile EditDraft() => new Profile {
+        Plan=Plan.EditDraft(), State=JObject.FromObject(State).ToObject<Session>(),
+        Html=new Dictionary<string,string>(Html), Album=JArray.FromObject(Album).ToObject<List<AlbumEntry>>()
+    };
     public bool Save() {
         try{if(Folder!=null)Disk.Write(Path.Combine(Folder,"state.json"),State);return true;}catch{return false;}
     }
@@ -107,7 +111,7 @@ internal sealed class Profiles {
         path=Disk.Local(path);
         var obj=Disk.Json(path,65536);
         if(obj["language"]!=null)Chinese=(string)obj["language"]=="zh";
-        return Profile.Draft(Plan.Read(obj),Path.GetDirectoryName(path),Templates);
+        return Profile.Draft(Plan.ForReview(obj),Path.GetDirectoryName(path),Templates);
     }
     public void Put(Profile profile,Profile prior=null) {
         string id=Guid.NewGuid().ToString("N"),folder=FolderOf(id);
